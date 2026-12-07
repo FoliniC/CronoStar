@@ -1929,4 +1929,44 @@ describe("CardLifecycle – _updatePreviewVisibility", () => {
     expect(card.versionCheckEnabled).toBeUndefined();
     expect(card.globalSettings).toBeUndefined();
   });
+
+  it("saves current profile on ha-select wa-select capture when selecting current profile", () => {
+    const cardShadow = document.createElement("div");
+    const fakeSelect = document.createElement("ha-select");
+    fakeSelect.className = "profile-select";
+    fakeSelect.attachShadow({ mode: "open" });
+    const inner = document.createElement("div");
+    fakeSelect.shadowRoot.appendChild(inner);
+    fakeSelect.layoutOptions = vi.fn();
+    fakeSelect.requestUpdate = vi.fn();
+    cardShadow.appendChild(fakeSelect);
+
+    const handleSaveProfile = vi.fn();
+    const card = makeCard({
+      selectedProfile: "MassimaDallaRete",
+      shadowRoot: cardShadow,
+      eventHandlers: { handleSaveProfile },
+    });
+    const lc = new CardLifecycle(card);
+    lc.updated(new Map([["hasUnsavedChanges", false]]));
+
+    // Selecting a different profile does NOT trigger direct save
+    inner.dispatchEvent(
+      new CustomEvent("wa-select", {
+        bubbles: true,
+        detail: { item: { value: "Default" } },
+      }),
+    );
+    expect(handleSaveProfile).not.toHaveBeenCalled();
+
+    // Selecting the currently active profile triggers handleSaveProfile
+    inner.dispatchEvent(
+      new CustomEvent("wa-select", {
+        bubbles: true,
+        detail: { item: { value: "MassimaDallaRete" } },
+      }),
+    );
+    expect(handleSaveProfile).toHaveBeenCalledTimes(1);
+    expect(fakeSelect.layoutOptions).toHaveBeenCalledTimes(1);
+  });
 });

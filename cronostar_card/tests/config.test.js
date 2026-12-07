@@ -6,6 +6,8 @@ vi.mock("../src/utils/logger_utils.js", () => ({ log: vi.fn() }));
 
 import {
   VERSION,
+  LOGO_URL,
+  PREVIEW_IMAGE_URL,
   COLORS,
   CARD_CONFIG_PRESETS,
   DEFAULT_CONFIG,
@@ -23,6 +25,10 @@ describe("VERSION", () => {
   it('falls back to "6.8.8" if window.CRONOSTAR_CARD_VERSION is not defined', () => {
     // window.CRONOSTAR_CARD_VERSION is undefined in jsdom → "6.8.8"
     expect(VERSION).toBe("6.8.8");
+  });
+  it("points asset URLs to HA /local/cronostar_card/ static path", () => {
+    expect(LOGO_URL).toBe("/local/cronostar_card/cronostar-logo.png");
+    expect(PREVIEW_IMAGE_URL).toBe("/local/cronostar_card/cronostar-preview.png");
   });
 });
 

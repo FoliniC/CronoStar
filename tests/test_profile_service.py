@@ -623,6 +623,42 @@ class TestValidateSchedule:
         ])
         assert result[0]["time"] == "08:00"
 
+    def test_get_effective_max_with_allow_max_value(self, hass):
+        svc = self._svc(hass)
+        meta = {
+            "preset_type": "ev_charging",
+            "max_value": 7.5,
+            "step_value": 0.5,
+            "allow_max_value": True,
+        }
+        assert svc._get_effective_max(meta) == 8.0
+        result = svc._validate_schedule(
+            [{"time": "00:00", "value": 8.0}, {"time": "23:59", "value": 8.0}],
+            min_val=0,
+            max_val=svc._get_effective_max(meta),
+        )
+        assert [p["value"] for p in result] == [8.0, 8.0]
+
+    def test_get_effective_max_without_allow_max_value(self, hass):
+        svc = self._svc(hass)
+        meta = {
+            "preset_type": "ev_charging",
+            "max_value": 7.5,
+            "step_value": 0.5,
+            "allow_max_value": False,
+        }
+        assert svc._get_effective_max(meta) == 7.5
+
+    def test_get_effective_max_generic_switch_ignores_allow_max(self, hass):
+        svc = self._svc(hass)
+        meta = {
+            "preset_type": "generic_switch",
+            "max_value": 1,
+            "step_value": 1,
+            "allow_max_value": True,
+        }
+        assert svc._get_effective_max(meta) == 1.0
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # async_update_profile_selectors

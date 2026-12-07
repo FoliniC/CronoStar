@@ -318,6 +318,14 @@ describe("ProfileManager – handleProfileSelection", () => {
     ctx.hasUnsavedChanges = false;
     await expect(pm.handleProfileSelection({ target: { value: "Night" } })).resolves.toBeUndefined();
   });
+
+  it("skips duplicate selection when load for the same profile is already in progress", async () => {
+    pm._isLoading = true;
+    ctx.selectedProfile = "Night";
+    ctx.hasUnsavedChanges = false;
+    await pm.handleProfileSelection({ target: { value: "Night" } });
+    expect(ctx.hass.callWS).not.toHaveBeenCalled();
+  });
 });
 
 // ─── _showUnsavedDialog ───────────────────────────────────────────────────────

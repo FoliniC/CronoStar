@@ -192,6 +192,11 @@ export class ProfileManager {
       return;
     }
 
+    if (this._isLoading && this.context.selectedProfile === newProfile) {
+      Logger.log("PROFILE", `Profile switch to '${newProfile}' already in progress, skipping duplicate event.`);
+      return;
+    }
+
     Logger.log("PROFILE", `Proceeding with profile switch to: '${newProfile}'`);
 
     // Close menu if open
@@ -206,8 +211,8 @@ export class ProfileManager {
     // Update internal state
     this.context.selectedProfile = newProfile;
     
-    // Update input_select entity
-    this._updateProfileSelector(newProfile);
+    // Update input_select entity and wait for propagation before loading
+    await this._updateProfileSelector(newProfile);
 
     // Snapshot selection before load
     const selectionManager = this.context.getManager("selection");
@@ -217,6 +222,10 @@ export class ProfileManager {
 
     try {
       await this.loadProfile(newProfile);
+
+      if (this.context._card) {
+        this.context._card.lastEditAt = Date.now();
+      }
 
       // Restore selection
       if (selectionManager) {
@@ -257,7 +266,7 @@ export class ProfileManager {
         `[PERSIST_TRACE] Updating selector entity '${selectorEntity}' to '${profileName}'`,
       );
       const domain = selectorEntity.split(".")[0] || "input_select";
-      this.context.hass
+      return this.context.hass
         .callService(domain, "select_option", {
           entity_id: selectorEntity,
           option: profileName,
@@ -280,6 +289,7 @@ export class ProfileManager {
         "PROFILE",
         "[PERSIST_TRACE] Cannot persist selection: profiles_select_entity is missing in config",
       );
+      return Promise.resolve();
     }
   }
 

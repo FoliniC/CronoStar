@@ -50,12 +50,64 @@ export class KeyboardHandler {
     this.altDown = false;
   }
 
+  _shouldIgnoreGlobalKeyEvent(e) {
+    let activeEl =
+      typeof document !== "undefined" ? document.activeElement : null;
+    while (activeEl?.shadowRoot?.activeElement) {
+      activeEl = activeEl.shadowRoot.activeElement;
+    }
+
+    if (activeEl) {
+      const tag = activeEl.tagName?.toUpperCase();
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        activeEl.isContentEditable
+      ) {
+        return true;
+      }
+    }
+
+    if (
+      typeof document !== "undefined" &&
+      document.activeElement &&
+      document.activeElement !== document.body &&
+      document.activeElement !== document.documentElement
+    ) {
+      const docActive = document.activeElement;
+      if (
+        docActive.tagName?.toLowerCase() === "cronostar-card" &&
+        docActive !== this.card
+      ) {
+        return true;
+      }
+      const otherCard = docActive.closest?.("cronostar-card");
+      if (otherCard && otherCard !== this.card) {
+        return true;
+      }
+    }
+
+    if (typeof e?.composedPath === "function") {
+      const path = e.composedPath();
+      const targetCard = path.find(
+        (el) => el?.tagName?.toLowerCase?.() === "cronostar-card",
+      );
+      if (targetCard && targetCard !== this.card) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   _winKeydown(e) {
     if (!this.enabled) return;
     if (!this.containerEl) return;
     const active = this.card.shadowRoot?.activeElement;
     // If the container is focused, let the container's own listener handle it
     if (active === this.containerEl) return;
+    if (this._shouldIgnoreGlobalKeyEvent(e)) return;
 
     if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
     this.handleKeydown(e);
@@ -67,6 +119,7 @@ export class KeyboardHandler {
     const active = this.card.shadowRoot?.activeElement;
     // If the container is focused, let the container's own listener handle it
     if (active === this.containerEl) return;
+    if (this._shouldIgnoreGlobalKeyEvent(e)) return;
 
     if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
     this.handleKeyup(e);

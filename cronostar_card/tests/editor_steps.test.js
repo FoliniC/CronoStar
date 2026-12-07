@@ -22,6 +22,8 @@ vi.mock("../src/config.js", () => ({
   },
   TIMEOUTS: { editingGraceMs: 0 },
   VERSION: "TEST",
+  LOGO_URL: "/local/cronostar_card/cronostar-logo.png",
+  PREVIEW_IMAGE_URL: "/local/cronostar_card/cronostar-preview.png",
 }));
 
 import { Step0Dashboard } from "../src/editor/steps/Step0Dashboard.js";

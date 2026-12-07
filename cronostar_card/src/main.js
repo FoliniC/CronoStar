@@ -2,7 +2,7 @@
 
 import { CronoStarCard } from "./core/CronoStar.js";
 import { CronoStarEditor } from "./editor/CronoStarEditor.js";
-import { VERSION, CARD_CONFIG_PRESETS } from "./config.js";
+import { VERSION, CARD_CONFIG_PRESETS, LOGO_URL, PREVIEW_IMAGE_URL } from "./config.js";
 
 // Expose global presets (if needed by other scripts)
 globalThis.PRESETS = CARD_CONFIG_PRESETS;
@@ -121,8 +121,8 @@ const cardMetadata = {
   name: "🌟 CronoStar Card",
   description: "Visual hourly schedule editor with drag-and-drop control",
   preview: true,
-  preview_image: "/cronostar_card/cronostar-preview.png",
-  thumbnail: "/cronostar_card/cronostar-logo.png",
+  preview_image: PREVIEW_IMAGE_URL,
+  thumbnail: LOGO_URL,
   documentationURL: "https://github.com/FoliniC/cronostar_card",
 };
 

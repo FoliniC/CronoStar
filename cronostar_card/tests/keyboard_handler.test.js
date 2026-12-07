@@ -526,6 +526,24 @@ describe("_winKeydown", () => {
     kh._winKeydown(evt("q", { altKey: true }));
     expect(kh.handleKeydown).toHaveBeenCalled();
   });
+
+  it("ignores global shortcut when another cronostar-card is in composedPath", () => {
+    kh.handleKeydown = vi.fn();
+    const otherCard = document.createElement("cronostar-card");
+    const e = evt("a", { ctrlKey: true, composedPath: () => [otherCard, document.body] });
+    kh._winKeydown(e);
+    expect(kh.handleKeydown).not.toHaveBeenCalled();
+  });
+
+  it("ignores global shortcut when an INPUT element has focus", () => {
+    kh.handleKeydown = vi.fn();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    kh._winKeydown(evt("a", { ctrlKey: true }));
+    expect(kh.handleKeydown).not.toHaveBeenCalled();
+    input.remove();
+  });
 });
 
 describe("_winKeyup", () => {

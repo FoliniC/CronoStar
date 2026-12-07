@@ -27,6 +27,8 @@ vi.mock("../src/editor/CronoStarEditor.js", () => ({
 vi.mock("../src/config.js", () => ({
   VERSION: "TEST_VERSION",
   CARD_CONFIG_PRESETS: { thermostat: {} },
+  LOGO_URL: "/local/cronostar_card/cronostar-logo.png",
+  PREVIEW_IMAGE_URL: "/local/cronostar_card/cronostar-preview.png",
 }));
 
 async function loadMain() {

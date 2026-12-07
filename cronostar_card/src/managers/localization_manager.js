@@ -42,6 +42,7 @@ const TRANSLATIONS = {
       align_left: "Align Left",
       align_right: "Align Right",
       apply_now: "Apply now",
+      save_profile: "Save profile",
       add_profile: "Add profile",
       delete_profile: "Delete profile",
       help: "Help",
@@ -70,6 +71,8 @@ const TRANSLATIONS = {
     },
     notify: {
       json_copied: "JSON fragment copied to clipboard",
+      save_profile_success: "Profile '{profile}' saved",
+      save_profile_error: "Error saving profile '{profile}': {error}",
       add_profile_success: "Profile '{profile}' created",
       add_profile_error: "Error creating profile '{profile}': {error}",
       delete_profile_success: "Profile '{profile}' deleted",
@@ -138,6 +141,7 @@ const TRANSLATIONS = {
       align_left: "Allinea a Sinistra",
       align_right: "Allinea a Destra",
       apply_now: "Applica ora",
+      save_profile: "Salva profilo",
       add_profile: "Aggiungi profilo",
       delete_profile: "Elimina profilo",
       help: "Aiuto",
@@ -166,6 +170,9 @@ const TRANSLATIONS = {
     },
     notify: {
       json_copied: "Frammento JSON copiato negli appunti",
+      save_profile_success: "Profilo '{profile}' salvato",
+      save_profile_error:
+        "Errore nel salvataggio del profilo '{profile}': {error}",
       add_profile_success: "Profilo '{profile}' creato",
       add_profile_error:
         "Errore nella creazione del profilo '{profile}': {error}",

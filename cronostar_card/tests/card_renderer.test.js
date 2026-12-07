@@ -11,6 +11,8 @@ vi.mock("../src/config.js", () => ({
   CARD_CONFIG_PRESETS: { thermostat: { title: "Boiler" }, boiler: {}, cooling: {} },
   TIMEOUTS: { editingGraceMs: 5000 },
   VERSION: "1.2.3",
+  LOGO_URL: "/local/cronostar_card/cronostar-logo.png",
+  PREVIEW_IMAGE_URL: "/local/cronostar_card/cronostar-preview.png",
 }));
 
 import { CardRenderer } from "../src/core/CardRenderer.js";
@@ -96,6 +98,7 @@ function buildCard(overrides = {}) {
     },
     eventHandlers: {
         handlePresetChange: vi.fn(),
+        handleSaveProfile: vi.fn(),
         handleApplyNow: vi.fn(),
         handleLoggingToggle: vi.fn(),
         handleLanguageSelect: vi.fn(),
@@ -321,5 +324,195 @@ describe("CardRenderer Exhaustive Coverage", () => {
     const card = buildCard({ _showChart: true });
     const renderer = new CardRenderer(card);
     await executeAllHandlersRecursive(renderer.render());
+  });
+
+  it("switches to pendingProfileChange via handleProfileSelection after saving in unsaved dialog", async () => {
+    const card = buildCard({
+      showUnsavedChangesDialog: true,
+      pendingProfileChange: "Default",
+      selectedProfile: "MassimaDallaRete",
+      hasUnsavedChanges: true,
+      lastEditAt: 0,
+      keyboardHandler: { enable: vi.fn() },
+    });
+    card.profileManager.lastLoadedProfile = "MassimaDallaRete";
+
+    const renderer = new CardRenderer(card);
+    const tree = renderer.render();
+
+    let saveHandler = null;
+    const findSaveHandler = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(findSaveHandler);
+        return;
+      }
+      if (node.__litHtml) {
+        const idx = node.strings.findIndex((s) => s.includes('class="save-btn"'));
+        if (idx !== -1) {
+          saveHandler = node.values[idx];
+          return;
+        }
+        node.values.forEach(findSaveHandler);
+      }
+    };
+    findSaveHandler(tree);
+
+    expect(typeof saveHandler).toBe("function");
+    await saveHandler();
+
+    expect(card.profileManager.saveProfile).toHaveBeenCalledWith("MassimaDallaRete");
+    expect(card.profileManager.handleProfileSelection).toHaveBeenCalledWith({
+      target: { value: "Default" },
+    });
+    expect(card.showUnsavedChangesDialog).toBe(false);
+    expect(card.pendingProfileChange).toBeNull();
+    expect(card.lastEditAt).toBeGreaterThan(0);
+  });
+
+  it("switches to pendingProfileChange via handleProfileSelection when discarding in unsaved dialog", async () => {
+    const card = buildCard({
+      showUnsavedChangesDialog: true,
+      pendingProfileChange: "Default",
+      selectedProfile: "MassimaDallaRete",
+      hasUnsavedChanges: true,
+      lastEditAt: 0,
+      keyboardHandler: { enable: vi.fn() },
+    });
+    card.profileManager.lastLoadedProfile = "MassimaDallaRete";
+
+    const renderer = new CardRenderer(card);
+    const tree = renderer.render();
+
+    let discardHandler = null;
+    const findDiscardHandler = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(findDiscardHandler);
+        return;
+      }
+      if (node.__litHtml) {
+        const idx = node.strings.findIndex((s) => s.includes('class="discard-btn"'));
+        if (idx !== -1) {
+          discardHandler = node.values[idx];
+          return;
+        }
+        node.values.forEach(findDiscardHandler);
+      }
+    };
+    findDiscardHandler(tree);
+
+    expect(typeof discardHandler).toBe("function");
+    await discardHandler();
+
+    expect(card.profileManager.saveProfile).not.toHaveBeenCalled();
+    expect(card.hasUnsavedChanges).toBe(false);
+    expect(card.profileManager.handleProfileSelection).toHaveBeenCalledWith({
+      target: { value: "Default" },
+    });
+    expect(card.showUnsavedChangesDialog).toBe(false);
+    expect(card.pendingProfileChange).toBeNull();
+    expect(card.lastEditAt).toBeGreaterThan(0);
+  });
+
+  it("resets ha-select value on Cancel in unsaved dialog", async () => {
+    const mockSelect = { value: "Default" };
+    const card = buildCard({
+      showUnsavedChangesDialog: true,
+      pendingProfileChange: "Default",
+      selectedProfile: "MassimaDallaRete",
+      shadowRoot: { querySelector: vi.fn(() => mockSelect) },
+    });
+
+    const renderer = new CardRenderer(card);
+    const tree = renderer.render();
+
+    let cancelHandler = null;
+    const findCancelHandler = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(findCancelHandler);
+        return;
+      }
+      if (node.__litHtml) {
+        const idx = node.strings.findIndex((s) => s.includes("Cancel"));
+        if (idx > 0 && typeof node.values[idx - 1] === "function") {
+          cancelHandler = node.values[idx - 1];
+          return;
+        }
+        node.values.forEach(findCancelHandler);
+      }
+    };
+    findCancelHandler(tree);
+
+    expect(typeof cancelHandler).toBe("function");
+    cancelHandler();
+
+    expect(card.showUnsavedChangesDialog).toBe(false);
+    expect(card.pendingProfileChange).toBeNull();
+    expect(mockSelect.value).toBe("MassimaDallaRete");
+  });
+
+  it("shows unsaved * indicator on title, listbox option, and menu after add_profile", async () => {
+    const dirtyCard = buildCard({
+      hasUnsavedChanges: true,
+      isMenuOpen: true,
+      selectedProfile: "MassimaDallaRete",
+      profileOptions: ["Default", "MassimaDallaRete"],
+      config: { target_entity: "sensor.temp", global_prefix: "p_", title: "My Card" },
+    });
+    const dirtyTree = new CardRenderer(dirtyCard).render();
+    const dirtyHtml = serialize(dirtyTree);
+    expect(dirtyHtml).toContain("unsaved-indicator");
+    expect(dirtyHtml).toContain(" *");
+    expect(dirtyHtml).toContain("MassimaDallaRete *");
+    expect(dirtyHtml).toContain("Default");
+    expect(dirtyHtml).not.toContain("Default *");
+
+    // Verify ha-select .options prop exposes dirty label for closed field display
+    let foundOptions = null;
+    const findSelectOptions = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(findSelectOptions);
+        return;
+      }
+      if (node.__litHtml) {
+        for (const v of node.values) {
+          if (Array.isArray(v) && v.some((x) => x?.value === "MassimaDallaRete")) {
+            foundOptions = v;
+            return;
+          }
+          findSelectOptions(v);
+        }
+      }
+    };
+    findSelectOptions(dirtyTree);
+    expect(foundOptions).toEqual([
+      { value: "Default", label: "Default" },
+      { value: "MassimaDallaRete", label: "MassimaDallaRete *" },
+    ]);
+
+    const addIdx = dirtyHtml.indexOf("menu.add_profile");
+    const saveIdx = dirtyHtml.indexOf("menu.save_profile");
+    const delIdx = dirtyHtml.indexOf("menu.delete_profile");
+    expect(addIdx).toBeGreaterThan(-1);
+    expect(saveIdx).toBeGreaterThan(addIdx);
+    expect(delIdx).toBeGreaterThan(saveIdx);
+
+    const cleanCard = buildCard({
+      hasUnsavedChanges: false,
+      isMenuOpen: true,
+      selectedProfile: "MassimaDallaRete",
+      profileOptions: ["Default", "MassimaDallaRete"],
+      config: { target_entity: "sensor.temp", global_prefix: "p_", title: "My Card" },
+    });
+    const cleanHtml = serialize(new CardRenderer(cleanCard).render());
+    expect(cleanHtml).not.toContain("unsaved-indicator");
+    expect(cleanHtml).not.toContain("MassimaDallaRete *");
+    expect(cleanHtml).toContain("menu.save_profile");
+
+    await executeAllHandlersRecursive(new CardRenderer(dirtyCard).render());
+    expect(dirtyCard.eventHandlers.handleSaveProfile).toHaveBeenCalled();
   });
 });

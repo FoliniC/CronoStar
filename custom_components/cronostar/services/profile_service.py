@@ -132,9 +132,9 @@ class ProfileService:
 
             # 1. Prepare profile data
             if schedule is not None:
-                # Validate schedule
+                # Validate schedule (account for allow_max_value + step_value like frontend)
                 min_val = meta.get("min_value")
-                max_val = meta.get("max_value")
+                max_val = self._get_effective_max(metadata)
                 validated_schedule = self._validate_schedule(schedule, min_val, max_val)
                 profile_data = {"schedule": validated_schedule, "updated_at": datetime.now().isoformat()}
             else:
@@ -349,7 +349,7 @@ class ProfileService:
                     meta = container.get("meta", {})
                     # Validate schedule on load to catch and correct out-of-range values
                     sched = content.get("schedule", [])
-                    validated_sched = self._validate_schedule(sched, min_val=meta.get("min_value"), max_val=meta.get("max_value"))
+                    validated_sched = self._validate_schedule(sched, min_val=meta.get("min_value"), max_val=self._get_effective_max(meta))
 
                     # Merge per-profile entity overrides into meta for frontend restoration
                     res_meta = {**meta}
@@ -379,7 +379,7 @@ class ProfileService:
                     meta = container.get("meta", {})
                     # Validate on load
                     sched = content.get("schedule", [])
-                    validated_sched = self._validate_schedule(sched, min_val=meta.get("min_value"), max_val=meta.get("max_value"))
+                    validated_sched = self._validate_schedule(sched, min_val=meta.get("min_value"), max_val=self._get_effective_max(meta))
 
                     # Merge per-profile entity overrides into meta for frontend restoration
                     res_meta = {**meta}
@@ -957,6 +957,29 @@ class ProfileService:
         validated.sort(key=lambda x: self._time_to_minutes(x["time"]))
 
         return validated
+
+    @staticmethod
+    def _get_effective_max(meta: dict) -> float | None:
+        """Return effective max_value including +step_value when allow_max_value is enabled."""
+        if not isinstance(meta, dict):
+            return None
+        max_val = meta.get("max_value")
+        if max_val is None:
+            return None
+        try:
+            max_float = float(max_val)
+        except (TypeError, ValueError):
+            return None
+
+        preset_type = str(meta.get("preset_type") or "").lower()
+        if meta.get("allow_max_value") and preset_type != "generic_switch":
+            step_val = meta.get("step_value")
+            try:
+                step_float = float(step_val) if step_val is not None else 0.5
+            except (TypeError, ValueError):
+                step_float = 0.5
+            return round(max_float + step_float, 6)
+        return max_float
 
     def _build_metadata(self, preset_type: str, global_prefix: str, user_meta: dict) -> dict:
         """

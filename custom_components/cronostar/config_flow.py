@@ -209,10 +209,21 @@ class CronoStarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             if LOVELACE_DATA in self.hass.data:
                 lovelace_data = self.hass.data[LOVELACE_DATA]
-                if hasattr(lovelace_data, "dashboards"):
+                if hasattr(lovelace_data, "dashboards") and isinstance(lovelace_data.dashboards, dict):
+                    seen_paths = {"none"}
                     for url_path, dash in lovelace_data.dashboards.items():
-                        title = getattr(dash, "title", url_path)
-                        dashboards.append({"value": url_path, "label": f"{title} ({url_path})"})
+                        if not url_path:
+                            continue
+                        path_str = str(url_path)
+                        if path_str in seen_paths:
+                            continue
+                        seen_paths.add(path_str)
+                        raw_title = getattr(dash, "title", None)
+                        if not isinstance(raw_title, str) or not raw_title:
+                            dash_cfg = getattr(dash, "config", None)
+                            raw_title = dash_cfg.get("title") if isinstance(dash_cfg, dict) else None
+                        title = raw_title if isinstance(raw_title, str) and raw_title else path_str
+                        dashboards.append({"value": path_str, "label": f"{title} ({path_str})"})
         except Exception as e:
             _LOGGER.warning("Error fetching dashboards: %s", e)
 
@@ -257,10 +268,24 @@ class CronoStarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             view_index = self._controller_data.get("dashboard_view", 0)
 
-            # 1. Get Lovelace config
-            from homeassistant.components.lovelace import async_get_config, async_save_config
+            # 1. Get Lovelace config (support both modern Lovelace dashboard API and legacy helpers)
+            import homeassistant.components.lovelace as lovelace_component
 
-            config = await async_get_config(self.hass, path)
+            async_get_config = getattr(lovelace_component, "async_get_config", None)
+            async_save_config = getattr(lovelace_component, "async_save_config", None)
+            dash_obj = None
+
+            if callable(async_get_config) and callable(async_save_config):
+                config = await async_get_config(self.hass, path)
+            else:
+                from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+                lovelace_data = self.hass.data.get(LOVELACE_DATA)
+                dash_obj = lovelace_data.dashboards.get(path) if lovelace_data and hasattr(lovelace_data, "dashboards") else None
+                if dash_obj is None:
+                    _LOGGER.warning("Dashboard '%s' not found in Lovelace registry", path)
+                    return
+                config = await dash_obj.async_load(False)
 
             # 2. Build Card JSON
             card_json = {
@@ -278,14 +303,23 @@ class CronoStarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
 
             # 3. Add to view
-            if "views" in config and len(config["views"]) > view_index:
+            if isinstance(config, dict) and "views" in config and len(config["views"]) > view_index:
                 view = config["views"][view_index]
-                if "cards" not in view:
-                    view["cards"] = []
-                view["cards"].append(card_json)
+                if view.get("type") == "sections" or "sections" in view:
+                    # Lovelace sections views only render cards inside sections[*].cards
+                    if not isinstance(view.get("sections"), list):
+                        view["sections"] = []
+                    view["sections"].append({"type": "grid", "cards": [card_json]})
+                else:
+                    if not isinstance(view.get("cards"), list):
+                        view["cards"] = []
+                    view["cards"].append(card_json)
 
                 # 4. Save
-                await async_save_config(self.hass, path, config)
+                if dash_obj is not None:
+                    await dash_obj.async_save(config)
+                else:
+                    await async_save_config(self.hass, path, config)
                 _LOGGER.info("Successfully added CronoStar card to dashboard: %s", path)
         except Exception as e:
             _LOGGER.error("Failed to add card to dashboard: %s", e)

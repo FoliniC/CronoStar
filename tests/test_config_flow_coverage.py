@@ -97,12 +97,14 @@ def test_async_step_dashboard_with_dashboards(hass):
     flow = CronoStarConfigFlow()
     flow.hass = hass
     
-    # Mock Lovelace dashboards
+    # Mock Lovelace dashboards (including None key for default Overview dashboard)
     from homeassistant.components.lovelace.const import LOVELACE_DATA
+    mock_overview = MagicMock()
+    mock_overview.title = None
     mock_dash = MagicMock()
     mock_dash.title = "My Dashboard"
     hass.data[LOVELACE_DATA] = MagicMock()
-    hass.data[LOVELACE_DATA].dashboards = {"lovelace-test": mock_dash}
+    hass.data[LOVELACE_DATA].dashboards = {None: mock_overview, "lovelace-test": mock_dash}
     
     result = run(flow.async_step_dashboard())
     assert result["type"] == FlowResultType.FORM
@@ -142,6 +144,49 @@ def test_async_add_card_to_dashboard_logic(hass):
         assert len(mock_config["views"][0]["cards"]) == 1
         assert mock_config["views"][0]["cards"][0]["type"] == "custom:cronostar-card"
         mock_save.assert_called_once()
+
+
+def test_async_add_card_to_dashboard_sections_view(hass):
+    """Test _async_add_card_to_dashboard appends a grid section on sections views."""
+    flow = CronoStarConfigFlow()
+    flow.hass = hass
+    flow._controller_data = {
+        CONF_TARGET_ENTITY: "switch.presa_balcone_switch_1",
+        CONF_GLOBAL_PREFIX: "cronostar_",
+        CONF_PRESET: "generic_switch",
+        "dashboard_path": "dashboard-prove",
+        "dashboard_view": 0,
+    }
+
+    mock_dash = MagicMock()
+    mock_config = {
+        "views": [
+            {
+                "type": "sections",
+                "sections": [{"title": "Storico", "cards": []}],
+            }
+        ]
+    }
+    mock_dash.async_load = AsyncMock(return_value=mock_config)
+    mock_dash.async_save = AsyncMock()
+
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+    hass.data[LOVELACE_DATA] = MagicMock()
+    hass.data[LOVELACE_DATA].dashboards = {"dashboard-prove": mock_dash}
+
+    with patch("homeassistant.components.lovelace.async_get_config", None), \
+         patch("homeassistant.components.lovelace.async_save_config", None):
+        run(flow._async_add_card_to_dashboard())
+
+    sections = mock_config["views"][0]["sections"]
+    assert len(sections) == 2
+    assert sections[1]["type"] == "grid"
+    assert len(sections[1]["cards"]) == 1
+    assert sections[1]["cards"][0]["type"] == "custom:cronostar-card"
+    assert sections[1]["cards"][0]["target_entity"] == "switch.presa_balcone_switch_1"
+    assert "cards" not in mock_config["views"][0]
+    mock_dash.async_save.assert_awaited_once_with(mock_config)
 
 def test_options_flow_init_global(hass):
     """Test options flow init for global component."""

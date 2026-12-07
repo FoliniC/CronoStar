@@ -147,8 +147,45 @@ export class CardLifecycle {
       }
     }
 
+    const selectEl = this._bindProfileSelectDropdown();
+
+    if (changed.has("hasUnsavedChanges") || changed.has("selectedProfile")) {
+      // Refresh closed <ha-select> text when the active option label adds/removes " *"
+      selectEl?.layoutOptions?.();
+      selectEl?.requestUpdate?.();
+    }
+
     // ✅ FIX: Hide preview immediately in Step 0
     this._updatePreviewVisibility();
+  }
+
+  _bindProfileSelectDropdown() {
+    const selectEl = this.card.shadowRoot?.querySelector(
+      "ha-select.profile-select",
+    );
+    if (!selectEl) return null;
+
+    const attach = () => {
+      const root = selectEl.shadowRoot;
+      if (root && !root._cronostarWaBound) {
+        root._cronostarWaBound = true;
+        // ha-select drops wa-select when item.value === this.value; intercept in capture phase
+        root.addEventListener(
+          "wa-select",
+          (ev) => {
+            const val = ev?.detail?.item?.value;
+            if (val && val === this.card.selectedProfile) {
+              this.card.eventHandlers?.handleSaveProfile?.();
+            }
+          },
+          { capture: true },
+        );
+      }
+    };
+
+    attach();
+    selectEl.updateComplete?.then?.(attach);
+    return selectEl;
   }
 
   setHass(hass) {

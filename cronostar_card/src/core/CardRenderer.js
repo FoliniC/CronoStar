@@ -1,11 +1,70 @@
 import { html } from "lit";
 import { classMap } from "lit/directives/class-map.js";
-import { CARD_CONFIG_PRESETS, TIMEOUTS, VERSION } from "../config.js";
+import {
+  CARD_CONFIG_PRESETS,
+  LOGO_URL,
+  PREVIEW_IMAGE_URL,
+  TIMEOUTS,
+  VERSION,
+} from "../config.js";
 import { Logger } from "../utils.js";
 
 export class CardRenderer {
   constructor(card) {
     this.card = card;
+  }
+
+  _renderUnsavedIndicator(localize) {
+    if (!this.card.hasUnsavedChanges) return "";
+    return html`<span
+      class="unsaved-indicator"
+      title="${localize("ui.unsaved_changes")}"
+    > *</span>`;
+  }
+
+  _formatProfileOptionLabel(opt) {
+    const isDirtyActive =
+      this.card.hasUnsavedChanges && opt === this.card.selectedProfile;
+    return isDirtyActive ? `${opt} *` : opt;
+  }
+
+  _handleSelectOptionValue(val) {
+    if (val && val !== "undefined") {
+      this.card.profileManager.handleProfileSelection({
+        target: { value: val },
+      });
+    }
+  }
+
+  _renderApplyMenuItem(localize) {
+    return html`
+      <mwc-list-item @click=${() => this.card.eventHandlers.handleApplyNow()}>
+        <ha-icon icon="mdi:check-circle-outline"></ha-icon>
+        ${localize("menu.apply_now")}
+      </mwc-list-item>
+    `;
+  }
+
+  _renderProfileMenuItems(localize) {
+    return html`
+      <mwc-list-item @click=${() => this.card.handleAddProfile()}>
+        <ha-icon icon="mdi:plus-circle-outline"></ha-icon>
+        ${localize("menu.add_profile")}
+      </mwc-list-item>
+      <mwc-list-item
+        @click=${() => this.card.eventHandlers.handleSaveProfile()}
+      >
+        <ha-icon icon="mdi:content-save-outline"></ha-icon>
+        ${localize("menu.save_profile")}${this.card.hasUnsavedChanges ? " *" : ""}
+      </mwc-list-item>
+      <mwc-list-item
+        .disabled=${!this.card.selectedProfile}
+        @click=${() => this.card.handleDeleteProfile()}
+      >
+        <ha-icon icon="mdi:delete-outline"></ha-icon>
+        ${localize("menu.delete_profile")}
+      </mwc-list-item>
+    `;
   }
 
   _renderAdminBox(title) {
@@ -55,7 +114,7 @@ export class CardRenderer {
           >
             <div style="display: flex; align-items: center; gap: 12px;">
               <img
-                src="/cronostar_card/cronostar-logo.png"
+                src="${LOGO_URL}"
                 style="height: 24px;"
               />
               <span style="font-weight: 700; color: var(--primary-color);">
@@ -145,14 +204,14 @@ export class CardRenderer {
             @click=${() => this.card.handleEditConfig(1)}
           >
             <img
-              src="/cronostar_card/cronostar-logo.png"
+              src="${LOGO_URL}"
               style="width: 24px; height: auto;"
               alt="CronoStar"
             />
             <div
               style="font-weight: 700; font-size: 1.1rem; color: var(--primary-text-color);"
             >
-              ${title}
+              ${title}${this._renderUnsavedIndicator(localize)}
               ${!validInfo.valid
                 ? html`<ha-icon
                     icon="mdi:alert-circle"
@@ -217,10 +276,7 @@ export class CardRenderer {
         ${this.card.isMenuOpen
           ? html`
               <div class="menu-content admin-menu" style="position: absolute; right: 16px; top: 100px; z-index: 100; min-width: 220px;" @click=${(e) => e.stopPropagation()}>
-                <mwc-list-item @click=${() => this.card.eventHandlers.handleApplyNow()}>
-                  <ha-icon icon="mdi:check-circle-outline"></ha-icon>
-                  ${localize("menu.apply_now")}
-                </mwc-list-item>
+                ${this._renderApplyMenuItem(localize)}
                 <mwc-list-item @click=${() => this.card.eventHandlers.handleSelectAll()}>
                   <ha-icon icon="mdi:select-all"></ha-icon>
                   ${localize("menu.select_all")}
@@ -235,14 +291,7 @@ export class CardRenderer {
                 </mwc-list-item>
                 <li divider role="separator" style="height: 1px; background: var(--divider-color); margin: 4px 0;"></li>
 
-                <mwc-list-item @click=${() => this.card.handleAddProfile()}>
-                  <ha-icon icon="mdi:plus-circle-outline"></ha-icon>
-                  ${localize("menu.add_profile")}
-                </mwc-list-item>
-                <mwc-list-item .disabled=${!this.card.selectedProfile} @click=${() => this.card.handleDeleteProfile()}>
-                  <ha-icon icon="mdi:delete-outline"></ha-icon>
-                  ${localize("menu.delete_profile")}
-                </mwc-list-item>
+                ${this._renderProfileMenuItems(localize)}
 
                 <li divider role="separator" style="height: 1px; background: var(--divider-color); margin: 4px 0;"></li>
 
@@ -363,6 +412,7 @@ export class CardRenderer {
                   ? html`
                       <div class="control-group" style="flex: 1; position: relative; z-index: 1000;">
                         <ha-select
+                          class="profile-select"
                           label="${isIt ? "Seleziona Profilo" : "Select Profile"}"
                           .value=${this.card.selectedProfile}
                           fixedMenuPosition
@@ -513,7 +563,7 @@ export class CardRenderer {
           >
             <div style="display: flex; align-items: center; gap: 12px;">
               <img
-                src="/cronostar_card/cronostar-logo.png"
+                src="${LOGO_URL}"
                 style="height: 24px;"
               />
               <span style="font-weight: 700; color: var(--primary-color);">
@@ -619,7 +669,7 @@ export class CardRenderer {
           <div class="card-header">
             <div class="header-left">
               <img
-                src="/cronostar_card/cronostar-logo.png"
+                src="${LOGO_URL}"
                 class="header-logo"
                 alt="CronoStar"
               />
@@ -687,7 +737,7 @@ export class CardRenderer {
     if (isPickerPreview && !isFromWizard) {
       const img =
         this.card.config?.preview_image ||
-        "/cronostar_card/cronostar-preview.png";
+        PREVIEW_IMAGE_URL;
       return html`
         <ha-card style="padding: 16px; text-align: center;">
           <img
@@ -718,7 +768,7 @@ export class CardRenderer {
           >
             <div class="header-left">
               <img
-                src="/cronostar_card/cronostar-logo.png"
+                src="${LOGO_URL}"
                 class="header-logo"
                 alt="CronoStar"
               />
@@ -799,9 +849,9 @@ export class CardRenderer {
       <ha-card class="${this.card.isExpandedV ? "expanded-v" : ""} ${this.card.isExpandedH ? "expanded-h" : ""}" @click=${(e) => this.card.eventHandlers.handleCardClick(e)}>
         <div class="card-header">
           <div class="header-left">
-            <img src="/cronostar_card/cronostar-logo.png" class="header-logo" alt="CronoStar">
+            <img src="${LOGO_URL}" class="header-logo" alt="CronoStar">
             <div class="title">
-              ${title}
+              ${title}${this._renderUnsavedIndicator(localize)}
               <span style="font-size: 0.8em; opacity: 0.7; margin-left: 8px;">v${VERSION}</span>
               ${
                 this.card.versionCheckEnabled &&
@@ -873,12 +923,7 @@ export class CardRenderer {
           isMenuVisible
             ? html`
                 <div class="menu-content" @click=${(e) => e.stopPropagation()}>
-                  <mwc-list-item
-                    @click=${() => this.card.eventHandlers.handleApplyNow()}
-                  >
-                    <ha-icon icon="mdi:check-circle-outline"></ha-icon>
-                    ${localize("menu.apply_now")}
-                  </mwc-list-item>
+                  ${this._renderApplyMenuItem(localize)}
                   <mwc-list-item
                     @click=${() => this.card.eventHandlers.handleSelectAll()}
                   >
@@ -899,21 +944,7 @@ export class CardRenderer {
                   </mwc-list-item>
 
                   ${!isPreview
-                    ? html`
-                        <mwc-list-item
-                          @click=${() => this.card.handleAddProfile()}
-                        >
-                          <ha-icon icon="mdi:plus-circle-outline"></ha-icon>
-                          ${localize("menu.add_profile")}
-                        </mwc-list-item>
-                        <mwc-list-item
-                          .disabled=${!this.card.selectedProfile}
-                          @click=${() => this.card.handleDeleteProfile()}
-                        >
-                          <ha-icon icon="mdi:delete-outline"></ha-icon>
-                          ${localize("menu.delete_profile")}
-                        </mwc-list-item>
-                      `
+                    ? this._renderProfileMenuItems(localize)
                     : ""}
 
                   <mwc-list-item
@@ -1168,37 +1199,48 @@ export class CardRenderer {
                     </div>
                   `
                 : this.card.profileOptions?.length > 0 && !isPreview
-                  ? html`
+                  ? (() => {
+                    const validProfileOptions = (
+                      this.card.profileOptions || []
+                    ).filter(
+                      (opt) =>
+                        opt && !["undefined", "unavailable", "unknown"].includes(opt),
+                    );
+                    const selectOptions = validProfileOptions.map((opt) => ({
+                      value: opt,
+                      label: this._formatProfileOptionLabel(opt),
+                    }));
+                    return html`
                     <div class="control-group" style="flex: 1; position: relative; z-index: 1000;">
                         <ha-select
+                          class="profile-select"
                           label="${localize("ui.select_profile") || (isIt ? "Seleziona Profilo" : "Select Profile")}"
                           .value=${this.card.selectedProfile}
+                          .options=${selectOptions}
                           fixedMenuPosition
                           naturalMenuWidth
+                          @selected=${(e) => {
+                            this._handleSelectOptionValue(e.detail?.value);
+                          }}
                           @change=${(e) => {
-                            const val = e.target.value;
-                            if (val && val !== "undefined") {
-                              this.card.profileManager.handleProfileSelection({
-                                target: { value: val },
-                              });
-                            }
+                            this._handleSelectOptionValue(e.target?.value);
                           }}
                           @closed=${(e) => {
                             e.stopPropagation();
                           }}
                           style="width: 100%;"
                         >
-                          ${(this.card.profileOptions || [])
-                            .filter((opt) => opt && !["undefined", "unavailable", "unknown"].includes(opt))
-                            .map((opt) => html`
+                          ${validProfileOptions.map((opt) => html`
                                 <mwc-list-item
                                   value="${opt}"
                                   .value=${opt}
                                   ?selected=${opt === this.card.selectedProfile}
                                   @click=${(e) => {
-                                    this.card.profileManager.handleProfileSelection({
-                                      target: { value: opt },
-                                    });
+                                    if (opt === this.card.selectedProfile) {
+                                      this.card.eventHandlers?.handleSaveProfile?.();
+                                    } else {
+                                      this._handleSelectOptionValue(opt);
+                                    }
                                     
                                     const selectEl = e.target.closest("ha-select");
                                     if (selectEl) {
@@ -1222,11 +1264,12 @@ export class CardRenderer {
                                       selectEl.blur();
                                     }
                                   }}
-                                >${opt}</mwc-list-item>`
+                                >${this._formatProfileOptionLabel(opt)}</mwc-list-item>`
                             )}
                         </ha-select>
                     </div>
-                  `
+                  `;
+                  })()
                 : ""
             }
           </div>
@@ -1250,36 +1293,14 @@ export class CardRenderer {
                       <mwc-button
                         raised
                         class="save-btn"
-                        @click=${async () => {
-                          await this.card.profileManager.saveProfile();
-                          this.card.showUnsavedChangesDialog = false;
-                          this.card.isMenuOpen = false;
-                          this.card.keyboardHandler?.enable();
-                          await this.card.profileManager.loadProfile(
-                            this.card.pendingProfileChange,
-                          );
-                          this.card.selectedProfile =
-                            this.card.pendingProfileChange;
-                          this.card.requestUpdate();
-                        }}
+                        @click=${() => this._resolveUnsavedDialog(true)}
                       >
                         💾 Save
                       </mwc-button>
                       <mwc-button
                         raised
                         class="discard-btn"
-                        @click=${async () => {
-                          this.card.showUnsavedChangesDialog = false;
-                          this.card.hasUnsavedChanges = false;
-                          this.card.isMenuOpen = false;
-                          this.card.keyboardHandler?.enable();
-                          await this.card.profileManager.loadProfile(
-                            this.card.pendingProfileChange,
-                          );
-                          this.card.selectedProfile =
-                            this.card.pendingProfileChange;
-                          this.card.requestUpdate();
-                        }}
+                        @click=${() => this._resolveUnsavedDialog(false)}
                       >
                         🗑️ Yes (Discard)
                       </mwc-button>
@@ -1287,6 +1308,13 @@ export class CardRenderer {
                         @click=${() => {
                           this.card.showUnsavedChangesDialog = false;
                           this.card.pendingProfileChange = null;
+                          const selectEl =
+                            this.card.shadowRoot?.querySelector(
+                              "ha-select.profile-select",
+                            );
+                          if (selectEl && this.card.selectedProfile) {
+                            selectEl.value = this.card.selectedProfile;
+                          }
                           this.card.requestUpdate();
                         }}
                       >
@@ -1300,5 +1328,49 @@ export class CardRenderer {
         }
 </ha-card>
     `;
+  }
+
+  /**
+   * Handle Save or Discard confirmation in the unsaved changes dialog and complete profile switch.
+   * @param {boolean} saveFirst - Whether to save the active profile before switching
+   */
+  async _resolveUnsavedDialog(saveFirst) {
+    if (this.card._isDialogActionRunning) return;
+    this.card._isDialogActionRunning = true;
+    try {
+      const targetProfile = this.card.pendingProfileChange;
+      this.card.lastEditAt = Date.now();
+
+      if (saveFirst) {
+        const currentProfile =
+          this.card.profileManager.lastLoadedProfile ||
+          this.card.selectedProfile;
+        await this.card.profileManager.saveProfile(currentProfile);
+      } else {
+        this.card.hasUnsavedChanges = false;
+      }
+
+      this.card.showUnsavedChangesDialog = false;
+      this.card.pendingProfileChange = null;
+      this.card.isMenuOpen = false;
+      this.card.keyboardHandler?.enable();
+
+      if (targetProfile) {
+        await this.card.profileManager.handleProfileSelection({
+          target: { value: targetProfile },
+        });
+      }
+
+      const selectEl = this.card.shadowRoot?.querySelector(
+        "ha-select.profile-select",
+      );
+      if (selectEl && this.card.selectedProfile) {
+        selectEl.value = this.card.selectedProfile;
+      }
+
+      this.card.requestUpdate();
+    } finally {
+      this.card._isDialogActionRunning = false;
+    }
   }
 }

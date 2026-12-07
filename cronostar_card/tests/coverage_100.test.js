@@ -22,6 +22,8 @@ vi.mock("../src/config.js", () => ({
   },
   TIMEOUTS: { editingGraceMs: 5000 },
   VERSION: "6.8.6",
+  LOGO_URL: "/local/cronostar_card/cronostar-logo.png",
+  PREVIEW_IMAGE_URL: "/local/cronostar_card/cronostar-preview.png",
   getEffectivePrefix: (cfg) => "cronostar_thermostat_",
   isValidPrefix: (p) => true,
   normalizePrefix: (p) => p,

@@ -24,6 +24,7 @@ from .const import (
 )
 from .storage.storage_manager import StorageManager
 from .utils.error_handler import log_operation
+from .utils.prefix_normalizer import clamp_to_entity_bounds
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -329,7 +330,8 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 success = True
             elif domain == "input_number":
                 service_called = "input_number.set_value"
-                await self.hass.services.async_call("input_number", "set_value", {"entity_id": entity_id, "value": value}, blocking=False)
+                apply_val = clamp_to_entity_bounds(self.hass, entity_id, value)
+                await self.hass.services.async_call("input_number", "set_value", {"entity_id": entity_id, "value": apply_val}, blocking=False)
                 success = True
             elif domain == "cover":
                 service_called = "cover.set_cover_position"

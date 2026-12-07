@@ -1,6 +1,8 @@
 /** Configuration management for CronoStar Card */
 import { log } from "./utils/logger_utils.js";
 export const VERSION = (globalThis.window && globalThis.window.CRONOSTAR_CARD_VERSION) || "6.8.8";
+export const LOGO_URL = "/local/cronostar_card/cronostar-logo.png";
+export const PREVIEW_IMAGE_URL = "/local/cronostar_card/cronostar-preview.png";
 
 export const COLORS = {
   primary: "#03a9f4",

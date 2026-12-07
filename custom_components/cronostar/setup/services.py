@@ -10,6 +10,7 @@ from custom_components.cronostar.services.profile_service import ProfileService
 from custom_components.cronostar.storage.settings_manager import SettingsManager
 from custom_components.cronostar.storage.storage_manager import StorageManager
 from custom_components.cronostar.utils.error_handler import log_operation, handle_service_errors
+from custom_components.cronostar.utils.prefix_normalizer import clamp_to_entity_bounds
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -344,7 +345,8 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
                 await hass.services.async_call(domain, service, {"entity_id": target_entity}, blocking=False)
             elif domain == "input_number":
                 service_called = "input_number.set_value"
-                await hass.services.async_call("input_number", "set_value", {"entity_id": target_entity, "value": value}, blocking=False)
+                apply_val = clamp_to_entity_bounds(hass, target_entity, value)
+                await hass.services.async_call("input_number", "set_value", {"entity_id": target_entity, "value": apply_val}, blocking=False)
             elif domain == "input_select":
                  _LOGGER.warning("apply_now: input_select target not directly supported yet via interpolation")
                  return

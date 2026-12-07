@@ -1,4 +1,5 @@
 import { html } from "lit";
+import { LOGO_URL } from "../../config.js";
 import { getEffectivePrefix } from "../../utils/prefix_utils.js";
 import { handleInitializeData } from "../services/service_handlers.js";
 
@@ -115,7 +116,7 @@ export class Step5Summary {
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
               <div style="display: flex; align-items: center; gap: 12px;">
                 <img
-                  src="/cronostar_card/cronostar-logo.png"
+                  src="${LOGO_URL}"
                   style="width: 24px; height: auto;"
                   alt="CronoStar"
                 />

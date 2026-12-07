@@ -122,12 +122,7 @@ export class CardEventHandlers {
     this.card.keyboardHandler.enable();
     this.card.chartManager.updateChartLabels();
 
-    const chartContainer =
-      this.card.shadowRoot?.querySelector(".chart-container");
-    if (chartContainer && !this.card.isEditorContext()) {
-      chartContainer.focus();
-    }
-
+    this._focusChartContainer();
     this.card.requestUpdate();
   }
 
@@ -328,6 +323,81 @@ export class CardEventHandlers {
     this.card.contextMenu = { ...this.card.contextMenu, show: false };
   }
 
+  _closeMenuIfOpen() {
+    if (this.card.isMenuOpen) {
+      this.card.isMenuOpen = false;
+      this.card.keyboardHandler?.enable?.();
+    }
+  }
+
+  _focusChartContainer() {
+    const chartContainer =
+      this.card.shadowRoot?.querySelector(".chart-container");
+    if (chartContainer && !this.card.isEditorContext()) {
+      chartContainer.focus();
+    }
+  }
+
+  async handleSaveProfile() {
+    const localize = (key, search, replace) =>
+      this.card.localizationManager.localize(
+        this.card.language,
+        key,
+        search,
+        replace,
+      );
+
+    Logger.log("SAVE", `[CronoStar] "Save Profile" triggered.`);
+    this._closeMenuIfOpen();
+
+    if (!this.card.hass) {
+      this.showNotification(
+        localize("notify.save_profile_error", {
+          "{profile}": this.card.selectedProfile || "Default",
+          "{error}": "HA not connected",
+        }),
+        "error",
+      );
+      return;
+    }
+
+    if (!this.card.cronostarReady) {
+      this.showNotification(localize("ui.waiting_profile_restore"), "error");
+      return;
+    }
+
+    const profileName =
+      this.card.selectedProfile ||
+      this.card.profileManager?.lastLoadedProfile ||
+      "Default";
+
+    try {
+      if (!this.card.profileManager?.saveProfile) {
+        throw new Error("ProfileManager not available");
+      }
+
+      await this.card.profileManager.saveProfile(profileName);
+      this.card.hasUnsavedChanges = false;
+      this.card.lastEditAt = Date.now();
+      this.showNotification(
+        localize("notify.save_profile_success", { "{profile}": profileName }),
+        "success",
+      );
+    } catch (err) {
+      Logger.error("SAVE", `[CronoStar] Error saving profile '${profileName}':`, err);
+      this.showNotification(
+        localize("notify.save_profile_error", {
+          "{profile}": profileName,
+          "{error}": err.message,
+        }),
+        "error",
+      );
+    }
+
+    this._focusChartContainer();
+    this.card.requestUpdate();
+  }
+
   async handleApplyNow() {
     const localize = (key, search, replace) =>
       this.card.localizationManager.localize(
@@ -338,11 +408,7 @@ export class CardEventHandlers {
       );
 
     Logger.log("APPLY", `[CronoStar] "Apply Now" triggered.`);
-
-    if (this.card.isMenuOpen) {
-      this.card.isMenuOpen = false;
-      this.card.keyboardHandler.enable();
-    }
+    this._closeMenuIfOpen();
 
     if (!this.card.hass) {
       Logger.error("APPLY", "[CronoStar] Home Assistant not available");
@@ -460,12 +526,7 @@ export class CardEventHandlers {
       );
     }
 
-    const chartContainer =
-      this.card.shadowRoot?.querySelector(".chart-container");
-    if (chartContainer && !this.card.isEditorContext()) {
-      chartContainer.focus();
-    }
-
+    this._focusChartContainer();
     this.card.requestUpdate();
   }
 

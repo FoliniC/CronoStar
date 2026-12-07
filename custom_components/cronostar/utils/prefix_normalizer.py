@@ -291,3 +291,17 @@ def validate_prefix_format(prefix: str) -> tuple[bool, str]:
         return (False, "Prefix cannot start with a number")
 
     return (True, "")
+
+def clamp_to_entity_bounds(hass, entity_id: str, value: float) -> float:
+    """Clamp numeric value to the target entity's min/max state attributes when present."""
+    target_state = hass.states.get(entity_id)
+    attrs = getattr(target_state, "attributes", None) if target_state else None
+    if not attrs:
+        return value
+    ent_min = attrs.get("min")
+    ent_max = attrs.get("max")
+    if isinstance(ent_min, (int, float)) and not isinstance(ent_min, bool) and value < float(ent_min):
+        value = float(ent_min)
+    if isinstance(ent_max, (int, float)) and not isinstance(ent_max, bool) and value > float(ent_max):
+        value = float(ent_max)
+    return value

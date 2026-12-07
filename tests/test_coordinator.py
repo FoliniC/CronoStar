@@ -855,3 +855,18 @@ class TestInterpolateScheduleWithMockedTime:
         # t2 is NOT < t1 (equal), so no midnight adjustment
         # t2 == t1 → return v1 = 21.0
         assert result == pytest.approx(21.0, rel=0.01)
+
+
+@pytest.mark.asyncio
+async def test_update_target_entity_clamps_input_number(hass):
+    """Ensure input_number.set_value clamps values to the entity's min/max bounds."""
+    from custom_components.cronostar.utils.prefix_normalizer import clamp_to_entity_bounds
+
+    hass.states.async_set(
+        "input_number.ev_charge_2025_manual_power_kw",
+        "5.0",
+        {"min": 1.4, "max": 7.5, "step": 0.1},
+    )
+    assert clamp_to_entity_bounds(hass, "input_number.ev_charge_2025_manual_power_kw", 8.0) == 7.5
+    assert clamp_to_entity_bounds(hass, "input_number.ev_charge_2025_manual_power_kw", 0.0) == 1.4
+    assert clamp_to_entity_bounds(hass, "input_number.ev_charge_2025_manual_power_kw", 6.4) == 6.4

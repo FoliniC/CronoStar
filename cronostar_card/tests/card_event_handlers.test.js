@@ -1233,4 +1233,47 @@ describe("CardEventHandlers", () => {
       expect(result).toBeNull();
     });
   });
+
+  describe("handleSaveProfile", () => {
+    it("saves active profile, clears hasUnsavedChanges, closes menu and notifies", async () => {
+      card.isMenuOpen = true;
+      card.hasUnsavedChanges = true;
+      card.selectedProfile = "MassimaDallaRete";
+      const spyNotify = vi.spyOn(handlers, "showNotification");
+
+      await handlers.handleSaveProfile();
+
+      expect(card.profileManager.saveProfile).toHaveBeenCalledWith("MassimaDallaRete");
+      expect(card.hasUnsavedChanges).toBe(false);
+      expect(card.isMenuOpen).toBe(false);
+      expect(card.keyboardHandler.enable).toHaveBeenCalled();
+      expect(spyNotify).toHaveBeenCalledWith("notify.save_profile_success", "success");
+      expect(card.requestUpdate).toHaveBeenCalled();
+    });
+
+    it("notifies error when hass is missing or backend not ready", async () => {
+      const spyNotify = vi.spyOn(handlers, "showNotification");
+
+      card.hass = null;
+      await handlers.handleSaveProfile();
+      expect(spyNotify).toHaveBeenCalledWith("notify.save_profile_error", "error");
+
+      spyNotify.mockClear();
+      card.hass = { callService: vi.fn() };
+      card.cronostarReady = false;
+      await handlers.handleSaveProfile();
+      expect(spyNotify).toHaveBeenCalledWith("ui.waiting_profile_restore", "error");
+      expect(card.profileManager.saveProfile).not.toHaveBeenCalled();
+    });
+
+    it("notifies error when saveProfile rejects", async () => {
+      const spyNotify = vi.spyOn(handlers, "showNotification");
+      card.profileManager.saveProfile.mockRejectedValueOnce(new Error("boom"));
+
+      await handlers.handleSaveProfile();
+
+      expect(spyNotify).toHaveBeenCalledWith("notify.save_profile_error", "error");
+      expect(card.requestUpdate).toHaveBeenCalled();
+    });
+  });
 });

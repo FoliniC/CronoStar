@@ -82,6 +82,11 @@ export const cardStyles = css`
     line-height: 1.5em;
   }
 
+  .unsaved-indicator {
+    color: var(--warning-color, #f59e0b);
+    font-weight: 700;
+  }
+
   .name {
     font-size: 1.2rem;
     font-weight: 500;
