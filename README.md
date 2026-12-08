@@ -44,7 +44,7 @@
 
 1. Open the Home Assistant dashboard where you want to place the scheduler.
 2. In the top-right corner, click the **Edit** (pencil) button—or click the **three dots (`⋮`) → Edit dashboard**.
-3. Click **+ Add card** (or **+** inside a section), search for **`CronoStar`** (**🌟 CronoStar Card**), and add it to your view.
+3. Click **+ Add card** (or **+** inside a section), switch to the **By card** tab, search for and select **`CronoStar`** (**🌟 CronoStar Card**), and add it to your view.
 4. Click **Save** to close the card picker if needed, click **Done** to exit edit mode, and then click **Configure Now** on the new card (or open the card editor directly) to run the **Visual Wizard**:
    - **Dashboard / Preset**: Choose **New Configuration** and select your preset (`Thermostat`, `EV charging`, `Generic kWh`, `Generic temperature`, or `Generic switch`).
    - **Basic configuration**: Pick the **Target Entity** you want to control and set a unique **Global Prefix** (e.g., `cronostar_living_`).
@@ -55,7 +55,9 @@
 
 ### Option B — Via Home Assistant Integrations (Config Flow)
 
-1. Go to **Settings → Devices & Services → Add Integration** and select **CronoStar** again (after installing the global component).
+1. Start the CronoStar setup in either of two ways:
+   - From any dashboard: click **`+`** in the top-right bar → **Add device**, then search for and select **`CronoStar`**.
+   - Or go to **Settings → Devices & Services → Add Integration** and select **`CronoStar`** (after installing the global component).
 2. Configure the controller:
    - **Name**: Friendly name (e.g., `Living Room`).
    - **Preset**: Choose the entity type (`thermostat`, `ev_charging`, `generic_kwh`, `generic_temperature`, `generic_switch`, or `cover`).
@@ -163,7 +165,7 @@ Most users don't need to write YAML by hand. When configuring manually:
 
 ---
 
-## 🎯 Highlights in v6.8.17
+## 🎯 Highlights in v7.0.0
 
 - **Explicit Save & Dirty State**: Added `*` indicators on card title, menu **Save profile** (placed after **Add profile**), and `<ha-select>` profile selector (live even when collapsed), plus one-click saving when re-selecting the active profile.
 - **Home Assistant 2026+ Compatibility**: Added `brand/` local brand assets (`icon.png`, `logo.png`), `after_dependencies: ["lovelace"]` for `hassfest`, and support for Lovelace `sections` views in Config Flow dashboard card creation.
