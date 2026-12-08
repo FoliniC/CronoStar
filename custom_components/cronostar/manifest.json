@@ -1,6 +1,9 @@
 {
   "domain": "cronostar",
   "name": "CronoStar",
+  "after_dependencies": [
+    "lovelace"
+  ],
   "codeowners": [
     "@FoliniC"
   ],

@@ -58,3 +58,22 @@ def test_sensor_types(hass, mock_coordinator):
     mock_coordinator.preset_type = "cover"
     sensor = CronoStarCurrentSensor(mock_coordinator)
     assert sensor.native_unit_of_measurement == "%"
+
+
+def test_sensor_does_not_leak_card_unit_into_extra_attributes(hass, mock_coordinator):
+    """Ensure card_config unit_of_measurement (e.g. '' vs None) does not override HA native unit."""
+    mock_coordinator.preset_type = "generic_switch"
+    mock_coordinator.data = {
+        "current_value": 0.0,
+        "selected_profile": "Default",
+        "is_enabled": True,
+        "card_config": {
+            "title": "CronoStar Generic Switch",
+            "unit_of_measurement": "",
+        },
+    }
+    sensor = CronoStarCurrentSensor(mock_coordinator)
+
+    assert sensor.native_unit_of_measurement is None
+    assert "unit_of_measurement" not in sensor.extra_state_attributes
+    assert sensor.extra_state_attributes["title"] == "CronoStar Generic Switch"

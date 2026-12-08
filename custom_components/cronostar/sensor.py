@@ -11,7 +11,6 @@ from .const import (
     CONF_MIN_VALUE,
     CONF_STEP_VALUE,
     CONF_TITLE,
-    CONF_UNIT_OF_MEASUREMENT,
     CONF_Y_AXIS_LABEL,
     DOMAIN,
 )
@@ -107,9 +106,9 @@ class CronoStarCurrentSensor(CoordinatorEntity, SensorEntity):
             "all_profiles": self.coordinator.data.get("available_profiles", []),
         }
 
-        # Merge card configuration into attributes
+        # Merge card configuration into attributes (never overwrite native unit_of_measurement)
         card_config = self.coordinator.data.get("card_config", {})
-        for key in [CONF_TITLE, CONF_MIN_VALUE, CONF_MAX_VALUE, CONF_STEP_VALUE, CONF_UNIT_OF_MEASUREMENT, CONF_Y_AXIS_LABEL, CONF_ALLOW_MAX_VALUE]:
+        for key in [CONF_TITLE, CONF_MIN_VALUE, CONF_MAX_VALUE, CONF_STEP_VALUE, CONF_Y_AXIS_LABEL, CONF_ALLOW_MAX_VALUE]:
             if key in card_config:
                 attrs[key] = card_config[key]
 
