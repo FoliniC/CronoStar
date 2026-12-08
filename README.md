@@ -1,234 +1,241 @@
 # CronoStar for Home Assistant
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![GitHub Release](https://img.shields.io/github/release/FoliniC/cronostar.svg)](https://github.com/FoliniC/cronostar/releases)
-[![License](https://img.shields.io/github/license/FoliniC/cronostar.svg)](LICENSE)
-[![Coverage Backend](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/FoliniC/821edf10816a25498418dc71aaa05d5e/raw/cronostar_coverage.json&maxAge=60)](https://github.com/FoliniC/cronostar)
-[![Coverage Frontend](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/FoliniC/821edf10816a25498418dc71aaa05d5e/raw/cronostar_frontend_coverage.json&maxAge=60)](https://github.com/FoliniC/cronostar)
+[![GitHub Release](https://img.shields.io/github/release/FoliniC/CronoStar.svg)](https://github.com/FoliniC/CronoStar/releases)
+[![License](https://img.shields.io/github/license/FoliniC/CronoStar.svg)](LICENSE)
+[![Coverage Backend](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/FoliniC/821edf10816a25498418dc71aaa05d5e/raw/cronostar_coverage.json&maxAge=60)](https://github.com/FoliniC/CronoStar)
+[![Coverage Frontend](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/FoliniC/821edf10816a25498418dc71aaa05d5e/raw/cronostar_frontend_coverage.json&maxAge=60)](https://github.com/FoliniC/CronoStar)
 
-Easily add time-based schedules to any entity.
- The integration uses standard Home Assistant entities and coordinators, stores its settings in editable JSON files, and provides an intuitive visual interface to manage all your time profiles. 
+**CronoStar** is a visual 24-hour (`00:00–23:59`) scheduler for Home Assistant. Draw interactive time curves or step schedules on a Lovelace card—for thermostats, EV chargers, switches, or covers—save multiple named profiles (such as `Default`, `Eco`, `Weekend`, `Solar`), and let CronoStar automatically apply the scheduled value to your target entity throughout the day with no manual YAML automations required.
 
-![CronoStar](custom_components/cronostar/www/cronostar_card/cronostar-logo.png)
+![CronoStar](docs/images/CronostarScreenshot.png)
 
-## 📊 Administration & Dashboard
+---
 
-CronoStar now features a centralized **Admin Dashboard** designed for easy management of all your schedules.
+## ✨ Key Concepts & What CronoStar Creates
+
+- **Controller**: One CronoStar instance linked to a single Home Assistant `target_entity` (e.g., `climate.living_room`, `input_number.ev_power_kw`, `switch.garden_pump`, `cover.shutter`).
+- **Profiles**: Each controller stores one or more 24-hour schedules in `/config/cronostar/profiles/*.json`. Switch profiles manually from the card or dynamically from Home Assistant automations.
+- **Native Controller Entities**: Every controller automatically creates three Home Assistant entities under its `global_prefix` (e.g. `cronostar_ev_`):
+  - `sensor.<prefix>current`: Current scheduled target value.
+  - `switch.<prefix>enabled`: Enables or pauses schedule execution (`Automation enabled` toggle on the card).
+  - `select.<prefix>current_profile`: Active profile selector.
+- **Admin Dashboard**: CronoStar registers a **CronoStar** panel in the sidebar (`/cronostar-admin`) to inspect and manage all controllers in one place.
 
 ![CronoStar Dashboard](docs/images/admin_dashboard.png)
 
-### 🛠️ Creating a Controller
-There are three ways to add a new CronoStar Controller to your system:
-
-1.  **Centralized Dashboard**: Open the editor on any existing CronoStar card and navigate to the **Dashboard (Step 0)**. From here, you can click "New Configuration" to start the wizard for a brand new controller.
-2.  **Lovelace Card Wizard**: Add a new `custom:cronostar-card` to any Lovelace view. If the card is empty, it will automatically launch the **Visual Wizard** to help you create a new configuration.
-
-![CronoStar Wizard](docs/images/wizard_setup.png)
-
-3.  **Config Flow**: Go to **Settings** → **Devices & Services** → **Add Integration** and search for **CronoStar**. This will initiate the standard Home Assistant configuration flow to set up a new instance.
-    *   *Note: Use the **Options Flow** (Configure button on an existing entry) to modify parameters of an already created controller.*
-
-## 🎯 What's New in v6.1.1
-
-### 📊 Enhanced Admin Hub
-- **Unified Management**: The new Dashboard (Step 0) allows you to monitor all active controllers, their status, and their target entities from a single view.
-- **Improved Setup Flow**: Refined the distinction between the Initial Setup (**Config Flow**) and subsequent adjustments (**Options Flow**), ensuring a seamless experience regardless of where you start.
-- **Translation Boost**: Full English and Italian support for all new dashboard components and wizard steps.
-
-### 🧪 Internationalized Test Suite
-- **English Test Descriptions**: Translated all Italian test descriptions and comments to English across the entire frontend test suite (Vitest).
-- **Standardized Terminology**: Unified testing language to follow industry standards ("should return...", "renders...").
-
-## 🎯 What's New in v6.1.0
-
-### 📊 Optimized Admin Dashboard
-- **Conditional Chart Loading**: Added a toggle button for each controller to show/hide the programming chart. This prevents browser overload by loading heavy graphical components only when needed.
-- **Permanent Admin View**: The compact textual information (Admin Mode) remains always visible for quick status checks.
-- **Automatic Helper Integration**: The dashboard now automatically manages visibility states via dedicated `input_boolean` entities.
-
-## ✨ Features
-
-### 🔧 Integration (Backend)
-- **Automatic Setup**: Handles folder creation and internal configuration.
-- **Multiple Preset Types**: Thermostat, EV Charging, Generic Switch, Temperature, Power, Cover.
-- **Unified Storage**: Profiles stored in `/config/cronostar/profiles/` as structured JSON.
-- **Real-time Synchronization**: Changes in the UI are immediately reflected in the backend entities.
-
-### 🎨 Lovelace Card (Frontend)
-- **Visual Editor**: Interactive chart with drag-and-drop support.
-- **Multi-Point Selection**: Select groups of points via Shift+click or selection box.
-- **Smart Keyboard Controls**: Use arrow keys for precise value and time adjustments.
-- **Responsive Design**: Optimized for desktop, tablet, and mobile (touch support).
-
-### 🖱️ Mouse Usage
-- **Add Points**: Left-click on empty space to insert a new point.
-- **Selection**: Click on a point to select it.
-- **Multiple Selection**:
-  - **Ctrl / Cmd + Click**: Add/remove individual points.
-  - **Shift + Click**: Select a range of points.
-  - **Selection Box**: Drag on an empty area to draw a rectangle over points.
-- **Adjust Values**: Drag a point up or down. Selected groups move together.
-- **Adjust Time**: Drag a point left or right to change its scheduled time.
-- **Delete**: Right-click on a point to remove it.
-- **Alignment**: **Alt + Left Click** aligns selected points to the leftmost value; **Alt + Right Click** to the rightmost.
-- **Zoom**: 
-  - **Horizontal**: Mouse wheel (or pinch) while hovering over the **X-axis** (bottom).
-  - **Vertical**: Mouse wheel (or pinch) while hovering over the **Y-axis** (left).
-  - **Pan**: Click and drag on the respective axis to move the view.
-
-### ⌨️ Keyboard Usage
-- **UP / DOWN Arrows**: Increase or decrease the value of selected points.
-- **LEFT / RIGHT Arrows**: Move selected points in time (1 min steps, or 30 min with **Shift**).
-- **Modifiers**:
-  - **Ctrl / Cmd**: Fine adjustment (smaller value increments).
-  - **Shift**: Snap to integer values (Y-axis) or 30-minute intervals (X-axis).
-- **Shortcuts**:
-  - **Ctrl + Z / Y**: Undo / Redo.
-  - **Ctrl + A**: Select all points.
-  - **Alt + Q**: Insert point halfway between selection and next point.
-  - **Alt + W**: Delete currently selected point(s).
-  - **Esc**: Deselect all.
-  - **Enter**: (If configured) Apply changes immediately.
-
-## 📁 Structure
-
-### Backend (`custom_components/cronostar/`)
-```
-├── __init__.py                 # Main entry point
-├── manifest.json               # Integration metadata
-├── services.yaml               # Service definitions
-│
-├── setup/                      # Setup modules
-│   ├── __init__.py            # Main setup orchestrator
-│   ├── services.py            # Service registration
-│   └── validators.py          # Environment validation
-│
-├── services/                   # Service handlers
-│   └── profile_service.py     # Profile CRUD operations
-│
-├── storage/                    # Storage management
-│   ├── storage_manager.py     # Profile persistence
-│   └── settings_manager.py    # Global settings
-│
-└── utils/                      # Utilities
-    ├── prefix_normalizer.py  # Prefix handling
-    ├── filename_builder.py   # Filename conventions
-    └── error_handler.py       # Error management
-```
-
-### Frontend (`www/cronostar_card/src/`)
-```
-├── core/                      # Core modules
-│   ├── CronoStar.js          # Main card component
-│   ├── EventBus.js           # Event system
-│   └── CardLifecycle.js      # Component lifecycle
-│
-└── managers/                  # Feature managers
-    ├── StateManager.js        # Schedule state
-    ├── SelectionManager.js    # Point selection
-    ├── ProfileManager.js      # Profile operations
-    └── ChartManager.js        # Chart visualization
-```
+---
 
 ## 🚀 Installation
 
 ### Via HACS (Recommended)
 
-1. Open HACS → Integrations.
-2. Click ⋮ → Custom repositories.
-3. Add `https://github.com/FoliniC/cronostar`.
-4. Category: **Integration**.
-5. Download and **Restart Home Assistant**.
-6. Go to Settings → Devices & Services → Add Integration → search for "**CronoStar**".
-7. Click Submit to install the global component.
+1. Open **HACS → Integrations**.
+2. Click **⋮ → Custom repositories**.
+3. Add `https://github.com/FoliniC/CronoStar` with category **Integration**.
+4. Download **CronoStar** and **Restart Home Assistant**.
+5. Go to **Settings → Devices & Services → Add Integration → CronoStar** and click **Submit** to install the global component.
 
-## 🎯 Quick Start Guide
+---
 
-### 1. Add the Card
-Add the card to any dashboard and use the **Visual Wizard**:
-```yaml
-type: custom:cronostar-card
-```
-*The wizard will guide you through selecting a preset, setting a `global_prefix`, and choosing a `target_entity`.*
+## 🎯 Quick Start: Creating Your First Controller
 
-### 2. Choose Your Preset
-| Preset | Use Case | Range | Unit |
-|--------|----------|-------|------|
-| 🌡️ **Thermostat** | Climate control | 15-30 | °C |
-| 🔌 **EV Charging** | Car charging power | 0-8 | kW |
-| ⚡ **Generic kWh** | Energy limits | 0-7 | kWh |
-| 🌡️ **Generic Temperature** | General sensors | 0-40 | °C |
-| 💡 **Generic Switch** | On/Off scheduling | 0-1 | - |
-| 🪟 **Cover** | Blind/Shutter control | 0-100 | % |
+### Option A — Via Integration Config Flow (Recommended)
 
-## 📖 Configuration
+1. Go to **Settings → Devices & Services → Add Integration** and select **CronoStar** again (after installing the global component).
+2. Configure the controller:
+   - **Name**: Friendly name (e.g., `Living Room`).
+   - **Preset**: Choose the entity type (`thermostat`, `ev_charging`, `generic_kwh`, `generic_temperature`, `generic_switch`, or `cover`).
+   - **Target Entity**: The Home Assistant entity CronoStar will control.
+   - **Global Prefix**: Unique prefix for its entities and JSON file (e.g., `cronostar_living_`).
+3. Adjust card limits (`title`, `min_value`, `max_value`, `step_value`, `unit_of_measurement`, `y_axis_label`, `allow_max_value`, `language`).
+4. Optionally enable **Add to Dashboard** and pick your dashboard and view (supports both modern `sections` views and classic `cards` views).
 
-### Required Parameters
-| Option | Description |
-|--------|-------------|
-| `preset` | Type of scheduler (e.g., `thermostat`). |
-| `global_prefix` | Unique prefix for helpers (e.g., `cronostar_living_`). |
-| `target_entity` | The entity to control (climate, number, switch, cover). |
+### Option B — Via Visual Card Wizard
 
-### Optional Parameters
-| Option | Default | Description |
-|--------|---------|-------------|
-| `title` | preset name | Custom card title. |
-| `enabled_entity` | null | `switch` or `input_boolean` to enable/disable the schedule application. |
-| `profiles_select_entity` | null | `select` or `input_select` to switch between profiles. |
-| `min_value` | preset default | Minimum chart value. |
-| `max_value` | preset default | Maximum chart value. |
-| `step_value` | preset default | Increment step. |
-| `allow_max_value` | `false` | Enable symbolic "Max" value. |
+1. Edit any dashboard and add the **CronoStar Card** (`type: custom:cronostar-card`).
+2. When unconfigured, click **Configure Now** to launch the multi-step **Visual Wizard**, which walks you through preset selection, entity binding, limits, and generating/saving the controller configuration.
 
-## 🔧 Available Services
+![CronoStar Wizard](docs/images/wizard_setup.png)
 
-- `cronostar.apply_now`: Apply current profile values immediately.
-- `cronostar.save_profile`: Save schedule to JSON with metadata.
-- `cronostar.load_profile`: Retrieve profile data from storage.
-- `cronostar.add_profile` / `delete_profile`: Manage profile files.
+### Supported Presets
 
-## 📂 File Storage
+| Preset | Use Case | Default Range | Unit |
+|--------|----------|---------------|------|
+| 🌡️ `thermostat` | Climate temperature setpoints | 15 – 30 | °C |
+| 🔌 `ev_charging` | EV charging power target | 0 – 8 (with optional Max step) | kW |
+| ⚡ `generic_kwh` | Energy limits / budgets | 0 – 7 | kWh |
+| 🌡️ `generic_temperature` | General temperature schedules | 0 – 40 | °C |
+| 💡 `generic_switch` | On / Off (`1` / `0`) scheduling | 0 – 1 | - |
+| 🪟 `cover` | Blind / shutter position | 0 – 100 | % |
 
+---
+
+## 🎛️ Everyday Usage: Editing, Saving & Profiles
+
+### How Editing & Saving Works
+- **In-memory edits**: Moving, adding, or deleting points edits the chart in memory first—your live profile file is not overwritten until you save.
+- **Unsaved changes indicator (`*`)**: When there are unsaved changes, **`*`** is shown:
+  - next to the card title,
+  - next to **Save profile** in the menu,
+  - at the end of the active profile name in the profile selector (both when collapsed and open).
+- **Ways to save**:
+  1. **Menu (☰) → Save profile** (`Salva profilo`): Saves the current schedule to JSON without forcing an immediate apply.
+  2. **Re-select the active profile** in the profile dropdown: Saves the current profile state immediately.
+  3. **Menu (☰) → Apply now** (`Applica ora`): Saves the profile **and** immediately applies the current hour's value to `target_entity`.
+  4. **Switch profile**: Selecting another profile while unsaved edits are pending prompts you to **Save**, **Discard**, or **Cancel** before switching.
+- **Pause / Resume**: Toggle **Automation enabled** (`switch.<prefix>enabled`) on the card to temporarily pause schedule updates without deleting your profiles.
+- **Manage profiles**: Use **Menu (☰) → Add profile** and **Delete profile** to maintain multiple schedules per controller.
+
+### 🖱️ Mouse & Touch Controls
+- **Add Point**: Left-click on empty chart space.
+- **Select Point**: Click on a point.
+- **Multiple Selection**:
+  - **Ctrl / Cmd + Click**: Toggle individual points.
+  - **Shift + Click**: Select a contiguous range of points.
+  - **Selection Box**: Drag on empty space to draw a selection rectangle.
+- **Adjust Value / Time**: Drag selected point(s) vertically (value) or horizontally (time).
+- **Delete Point**: Right-click on a point.
+- **Align Selected Points**: **Alt + Left Click** aligns to the leftmost value; **Alt + Right Click** aligns to the rightmost value.
+- **Zoom & Pan**:
+  - Scroll/pinch on the **X-axis** (bottom) or **Y-axis** (left) to zoom.
+  - Drag along either axis to pan.
+
+### ⌨️ Keyboard Controls
+Click the chart area to focus it (shortcuts apply only to the focused CronoStar card):
+- **UP / DOWN**: Increase or decrease selected point values.
+- **LEFT / RIGHT**: Shift selected points in time (1-minute steps, or 30-minute steps with **Shift**).
+- **Modifiers**:
+  - **Ctrl / Cmd**: Fine adjustment step.
+  - **Shift**: Snap to larger steps / 30-minute intervals.
+- **Shortcuts**:
+  - **Ctrl + Z / Ctrl + Y**: Undo / Redo.
+  - **Ctrl + A**: Select all points in the focused card.
+  - **Alt + Q**: Insert a point halfway between the selected point and the next point.
+  - **Alt + W**: Delete selected point(s).
+  - **Esc**: Clear selection.
+  - **Enter**: Apply changes.
+
+---
+
+## 📖 Card YAML Reference & Services
+
+Most users don't need to write YAML by hand. When configuring manually:
+
+### Card Parameters
+| Option | Required | Default | Description |
+|--------|----------|---------|-------------|
+| `type` | Yes | — | Must be `custom:cronostar-card`. |
+| `preset_type` | Yes | `thermostat` | Scheduler preset (`preset` is also accepted and migrated). |
+| `global_prefix` | Yes | — | Unique controller prefix (e.g., `cronostar_living_`). |
+| `target_entity` | Yes | — | Target entity ID controlled by the schedule. |
+| `title` | No | Preset title | Custom card header title. |
+| `enabled_entity` | No | Auto from prefix | `switch` or `input_boolean` controlling schedule execution. |
+| `profiles_select_entity` | No | Auto from prefix | `select` or `input_select` tracking the active profile. |
+| `min_value` | No | Preset default | Minimum Y-axis value. |
+| `max_value` | No | Preset default | Maximum Y-axis value. |
+| `step_value` | No | Preset default | Increment step for edits and snapping. |
+| `unit_of_measurement` | No | Preset default | Display unit shown on chart tooltips/axes. |
+| `y_axis_label` | No | Preset default | Label for the chart Y-axis. |
+| `allow_max_value` | No | `false` | Adds a top `Max` step (`max_value + step_value`). |
+| `initially_collapsed` | No | `false` | Start card with the chart collapsed. |
+| `logging_enabled` | No | `false` | Enable verbose browser console logs (`[CRONOSTAR]`). |
+| `language` | No | `default` | UI language override (`default`, `en`, `it`). |
+
+### Available Services
+- `cronostar.apply_now`: Apply the scheduled value for the current time to `target_entity`.
+- `cronostar.save_profile`: Save a schedule and card metadata to JSON storage.
+- `cronostar.load_profile`: Load profile schedule data from JSON storage.
+- `cronostar.add_profile` / `cronostar.delete_profile`: Create or delete named profiles.
+- `cronostar.list_all_profiles`: List stored profile files and diagnostics.
+- `cronostar.delete_controller`: Remove a controller entry and its associated profiles.
+- `cronostar.save_settings` / `cronostar.load_settings`: Persist global integration settings.
+
+### Storage Locations
 - **Profiles**: `/config/cronostar/profiles/` (JSON)
 - **Settings**: `/config/cronostar/settings.json` (JSON)
 
+---
+
+## 🎯 Highlights in v6.8.17
+
+- **Explicit Save & Dirty State**: Added `*` indicators on card title, menu **Save profile** (placed after **Add profile**), and `<ha-select>` profile selector (live even when collapsed), plus one-click saving when re-selecting the active profile.
+- **Home Assistant 2026+ Compatibility**: Added `brand/` local brand assets (`icon.png`, `logo.png`), `after_dependencies: ["lovelace"]` for `hassfest`, and support for Lovelace `sections` views in Config Flow dashboard card creation.
+- **Bug Fixes**: Preserved `allow_max_value` upper bounds on backend saves, scoped `Ctrl+A` strictly to the focused card, fixed `/local/cronostar_card/` image paths, and prevented `unit_of_measurement` attribute leaks on `CronoStarCurrentSensor`.
+
+See [changelog.md](changelog.md) and [GitHub Releases](https://github.com/FoliniC/CronoStar/releases) for full version history.
+
+---
 
 ## 🗑️ Removal
 
-1. **Remove from Devices & Services**:
-   - Go to **Settings** → **Devices & Services**.
-   - Select the **CronoStar** integration.
-   - Click the three dots (⋮) next to the integration entry and select **Delete**.
-   - Repeat for all CronoStar entries (Component and Controllers).
+1. **Remove Integration Entries**: Go to **Settings → Devices & Services → CronoStar**, open the **⋮** menu on each entry (Controllers and global Component), and click **Delete**.
+2. **Remove from HACS**: Go to **HACS → Integrations → CronoStar → ⋮ → Remove**, then restart Home Assistant.
+3. **Cleanup (Optional)**: Delete `/config/cronostar/` if you want to remove saved profile JSON files.
 
-2. **Remove from HACS**:
-   - Go to **HACS** → **Integrations**.
-   - Find **CronoStar**.
-   - Click the three dots (⋮) and select **Remove**.
-   - Restart Home Assistant.
+---
 
-3. **Cleanup (Optional)**:
-   - You can manually delete the storage folder if you want to remove all saved profiles:
-     `/config/cronostar/`
+## 🛠️ For Developers
 
-## 🚀 Deployment Architecture
+### Project Structure
 
-To prevent cache confusion and version mismatch, the following deployment rules are strictly enforced for the production environment:
+#### Backend (`custom_components/cronostar/`)
+```
+├── __init__.py                 # Integration setup & coordinator lifecycle
+├── config_flow.py              # Config & Options flows (incl. dashboard card add)
+├── coordinator.py              # Controller coordinator & schedule execution
+├── diagnostics.py              # Diagnostics export
+├── manifest.json               # Integration metadata
+├── sensor.py / select.py / switch.py  # Native HA controller entities
+├── services.yaml               # Service definitions
+│
+├── brand/                      # Local brand assets (icon.png, logo.png)
+├── setup/                      # Setup modules (dashboard, events, panel_websocket, services, validators)
+├── services/                   # Service handlers (profile_service.py)
+├── storage/                    # Storage & settings managers
+├── translations/               # UI & integration localization (en, it)
+└── utils/                      # Prefix normalization, filename & error helpers
+```
 
-- **Single Source of Truth (Frontend):** All .js files must be deployed EXCLUSIVELY to /config/www/cronostar_card/.
-- **Public URL:** The card is served from http://homeassistant.local:8123/local/cronostar_card/cronostar-card.js.
-- **Backend Separation:** No .js files should reside within the custom_components/cronostar/www/ folder on the production server. This ensures Home Assistant doesn't serve old/duplicated versions of the frontend.
-- **Workflow:** 
-  1. Build frontend in cronostar_card/ (npm run build).
-  2. Copy output to /config/www/cronostar_card/.
-  3. Restart Home Assistant.
-  4. Perform **Hard Refresh (Ctrl+F5)** in the browser.
+#### Frontend (`cronostar_card/src/`)
+```
+├── main.js                     # Card & editor element registration
+├── config.js                   # Presets, asset URLs & config validation
+│
+├── core/                       # Core card orchestration
+│   ├── CronoStar.js            # Main Lit card component
+│   ├── CardLifecycle.js        # Lifecycle, HA sync & dropdown binding
+│   ├── CardRenderer.js         # Standard & admin templates, menus, dialogs
+│   ├── CardEventHandlers.js    # Menu, save, apply & clipboard actions
+│   ├── CardSync.js             # Backend state synchronization
+│   └── EventBus.js             # Internal event bus
+│
+├── handlers/                   # Keyboard & pointer interaction handlers
+├── editor/                     # Multi-step visual configuration wizard
+└── managers/                   # State, Selection, Profile, Chart & Localization managers
+```
+
+### Local Frontend Build & Deployment
+For manual development outside HACS (not needed for normal HACS users):
+1. Run tests and build in `cronostar_card/`:
+   ```bash
+   cd cronostar_card
+   npx vitest run
+   npm run build
+   ```
+2. Copy the built `cronostar-card.js` bundle to `/config/www/cronostar_card/` (served at `/local/cronostar_card/cronostar-card.js`).
+3. Run backend tests from repo root:
+   ```bash
+   pytest tests/ -q
+   ```
+4. Restart Home Assistant when backend files or `manifest.json` change, and hard-refresh (`Ctrl+F5`) the browser for frontend updates.
+
+---
 
 ## 💬 Support
 
-- 🐛 [Report Issues](https://github.com/FoliniC/cronostar/issues)
-- 💬 [Discussions](https://github.com/FoliniC/cronostar/discussions)
+- 🐛 [Report Issues](https://github.com/FoliniC/CronoStar/issues)
+- 💬 [Discussions](https://github.com/FoliniC/CronoStar/discussions)
 
 ---
 **Made with ❤️ for Home Assistant**
