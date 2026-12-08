@@ -40,7 +40,20 @@
 
 ## 🎯 Quick Start: Creating Your First Controller
 
-### Option A — Via Integration Config Flow (Recommended)
+### Option A — Directly from Any Dashboard (Visual Card Wizard)
+
+1. Open the Home Assistant dashboard where you want to place the scheduler.
+2. In the top-right corner, click the **Edit** (pencil) button—or click the **three dots (`⋮`) → Edit dashboard**.
+3. Click **+ Add card** (or **+** inside a section), search for **`CronoStar`** (**🌟 CronoStar Card**), and add it to your view.
+4. Click **Save** to close the card picker if needed, click **Done** to exit edit mode, and then click **Configure Now** on the new card (or open the card editor directly) to run the **Visual Wizard**:
+   - **Dashboard / Preset**: Choose **New Configuration** and select your preset (`Thermostat`, `EV charging`, `Generic kWh`, `Generic temperature`, or `Generic switch`).
+   - **Basic configuration**: Pick the **Target Entity** you want to control and set a unique **Global Prefix** (e.g., `cronostar_living_`).
+   - **Advanced & Display options**: Optionally adjust pause/profile entities, card title, `min_value`, `max_value`, `step_value`, and labels.
+   - **Summary & verification**: Review the settings and finish/save to create the controller entities and initial profile JSON file.
+
+![CronoStar Wizard](docs/images/wizard_setup.png)
+
+### Option B — Via Home Assistant Integrations (Config Flow)
 
 1. Go to **Settings → Devices & Services → Add Integration** and select **CronoStar** again (after installing the global component).
 2. Configure the controller:
@@ -49,14 +62,7 @@
    - **Target Entity**: The Home Assistant entity CronoStar will control.
    - **Global Prefix**: Unique prefix for its entities and JSON file (e.g., `cronostar_living_`).
 3. Adjust card limits (`title`, `min_value`, `max_value`, `step_value`, `unit_of_measurement`, `y_axis_label`, `allow_max_value`, `language`).
-4. Optionally enable **Add to Dashboard** and pick your dashboard and view (supports both modern `sections` views and classic `cards` views).
-
-### Option B — Via Visual Card Wizard
-
-1. Edit any dashboard and add the **CronoStar Card** (`type: custom:cronostar-card`).
-2. When unconfigured, click **Configure Now** to launch the multi-step **Visual Wizard**, which walks you through preset selection, entity binding, limits, and generating/saving the controller configuration.
-
-![CronoStar Wizard](docs/images/wizard_setup.png)
+4. Optionally enable **Add to Dashboard** and select the target dashboard and view (supports both modern `sections` views and classic `cards` views).
 
 ### Supported Presets
 
