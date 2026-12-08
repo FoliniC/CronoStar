@@ -359,6 +359,7 @@ export class ProfileManager {
       "enabled_entity",
       "profiles_select_entity",
       "target_entity",
+      "target_entities",
     ];
     const chartMeta = {};
     chartKeys.forEach((k) => {
@@ -366,8 +367,11 @@ export class ProfileManager {
     });
 
     // Add entities list as requested
+    const allTargets = Array.isArray(config.target_entities) && config.target_entities.length > 0
+      ? config.target_entities
+      : [config.target_entity];
     chartMeta.entities = [
-      config.target_entity,
+      ...allTargets,
       config.enabled_entity,
       config.profiles_select_entity,
     ].filter((e) => !!e);
@@ -397,6 +401,7 @@ export class ProfileManager {
       "step_value",
       "allow_max_value",
       "target_entity",
+      "target_entities",
       "drag_snap",
       "enabled_entity",
       "profiles_select_entity",

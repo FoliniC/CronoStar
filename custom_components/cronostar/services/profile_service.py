@@ -29,6 +29,7 @@ from ..const import (
 from ..utils.error_handler import log_operation
 from ..utils.filename_builder import build_profile_filename
 from ..utils.prefix_normalizer import get_effective_prefix, normalize_preset_type
+from ..utils.targets import collect_targets, merge_target_update
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -170,9 +171,19 @@ class ProfileService:
                     new_data = {**entry.data}
                     changed = False
 
-                    if "target_entity" in meta and entry.data.get("target_entity") != meta["target_entity"]:
-                        new_data["target_entity"] = meta["target_entity"]
-                        changed = True
+                    if "target_entity" in meta or "target_entities" in meta:
+                        merged = merge_target_update(meta, entry.data)
+                        primary = merged[0] if merged else ""
+                        if entry.data.get("target_entity") != primary:
+                            new_data["target_entity"] = primary
+                            changed = True
+                        extra = merged if len(merged) > 1 else None
+                        if entry.data.get("target_entities") != extra:
+                            if extra:
+                                new_data["target_entities"] = extra
+                            else:
+                                new_data.pop("target_entities", None)
+                            changed = True
 
                     if "preset_type" in meta and entry.data.get("preset_type") != meta["preset_type"]:
                         new_data["preset_type"] = meta["preset_type"]
@@ -199,6 +210,11 @@ class ProfileService:
                     # Notify coordinator to refresh
                     coord = self._get_coordinator(entry)
                     if coord:
+                        if changed:
+                            updated_targets = collect_targets(new_data)
+                            if updated_targets:
+                                coord.target_entity = updated_targets[0]
+                                coord.target_entities = updated_targets
                         _LOGGER.debug("Notifying coordinator for '%s' to refresh profiles", effective_prefix)
                         await coord.async_refresh_profiles()
 
@@ -1002,6 +1018,7 @@ class ProfileService:
             "step_value",
             "allow_max_value",
             "target_entity",
+            "target_entities",
             "language",
             "enabled_entity",
             "profiles_select_entity",

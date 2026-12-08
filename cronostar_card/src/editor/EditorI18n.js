@@ -50,6 +50,10 @@ export const I18N = {
       target_entity_label: "Target Entity",
       target_entity_desc:
         "The entity where scheduled values will be applied (climate, number, or switch).",
+      extra_targets_label: "Additional Target Entities (optional)",
+      extra_targets_desc:
+        "Add extra entities to control simultaneously with the same schedule.",
+      add_extra_target_placeholder: "Add another target entity…",
       package_label: "Configuration Package",
       package_desc:
         "Copy this “Configuration Package” into {path}. If you continue in the wizard, CronoStar will try to create/update the file automatically (when supported by the backend).",
@@ -184,6 +188,10 @@ export const I18N = {
       target_entity_label: "Entità di Destinazione",
       target_entity_desc:
         "L'entità da controllare con questa programmazione (es. climate.salotto).",
+      extra_targets_label: "Entità di Destinazione Aggiuntive (opzionale)",
+      extra_targets_desc:
+        "Aggiungi altre entità da controllare contemporaneamente con la stessa programmazione.",
+      add_extra_target_placeholder: "Aggiungi un'altra entità target…",
       package_label: "Package di configurazione",
       package_desc:
         "Copia questo “Configuration package” in {path}. Se prosegui nel wizard, CronoStar proverà a creare/aggiornare automaticamente il file (quando il backend lo supporta).",

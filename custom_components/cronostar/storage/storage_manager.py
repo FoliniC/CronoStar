@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..utils.filename_builder import build_profile_filename
+from ..utils.targets import collect_targets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,9 +88,15 @@ class StorageManager:
                 profile_entry["profiles_select_entity"] = metadata["profiles_select_entity"]
             if "target_entity" in metadata:
                 profile_entry["target_entity"] = metadata["target_entity"]
+            if metadata.get("target_entities"):
+                profile_entry["target_entities"] = metadata["target_entities"]
 
             # Consolidated entities list for easy discovery
-            profile_entry["entities"] = [metadata.get("target_entity"), metadata.get("enabled_entity"), metadata.get("profiles_select_entity")]
+            profile_entry["entities"] = [
+                *collect_targets(metadata),
+                metadata.get("enabled_entity"),
+                metadata.get("profiles_select_entity"),
+            ]
             # Filter out None values
             profile_entry["entities"] = [e for e in profile_entry["entities"] if e]
 
@@ -244,6 +251,8 @@ class StorageManager:
 
             for filepath in filepaths:
                 filename = filepath.name
+                if "_deleted_" in filename:
+                    continue
 
                 # If no filters, include quickly
                 if not preset_type and not norm_prefix_meta:

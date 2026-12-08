@@ -17,7 +17,7 @@
                 "data": {
                     "name": "Nome del Controller",
                     "preset_type": "Tipo di Preset",
-                    "target_entity": "Entità di Destinazione",
+                    "target_entity": "Entità di Destinazione (o elenco separato da virgole)",
                     "global_prefix": "Prefisso Globale",
                     "logging_enabled": "Abilita Log di Debug"
                 }
@@ -63,7 +63,7 @@
                 "data": {
                     "name": "Nome del Controller",
                     "preset_type": "Tipo di Preset",
-                    "target_entity": "Entità di Destinazione",
+                    "target_entity": "Entità di Destinazione (o elenco separato da virgole)",
                     "global_prefix": "Prefisso Globale",
                     "logging_enabled": "Abilita Log di Debug",
                     "language": "Lingua Interfaccia"

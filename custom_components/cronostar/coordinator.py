@@ -25,6 +25,7 @@ from .const import (
 from .storage.storage_manager import StorageManager
 from .utils.error_handler import log_operation
 from .utils.prefix_normalizer import clamp_to_entity_bounds
+from .utils.targets import collect_targets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,6 +61,10 @@ class CronoStarCoordinator(DataUpdateCoordinator):
         self.name = entry.data.get(CONF_NAME, entry.title)
         self.preset_type = entry.data.get(CONF_PRESET_TYPE, entry.data.get("preset", "thermostat"))
         self.target_entity = entry.data[CONF_TARGET_ENTITY]
+        # All controlled entities (primary first); `target_entity` stays the primary one
+        self.target_entities = collect_targets(entry.data)
+        if self.target_entities:
+            self.target_entity = self.target_entities[0]
 
         # Card configuration from entry
         self.card_config = {
@@ -102,9 +107,9 @@ class CronoStarCoordinator(DataUpdateCoordinator):
         """Fetch data and apply schedule - called every update_interval."""
         # Mark entities unavailable if target entity missing/unavailable
         # Quick check: if target entity not in state machine, skip apply and keep last value
-        if self.hass.states.get(self.target_entity) is None:
+        if not any(self.hass.states.get(entity_id) is not None for entity_id in self._all_targets()):
             if self.logging_enabled:
-                _LOGGER.debug("Target entity '%s' not found in states; skipping update", self.target_entity)
+                _LOGGER.debug("Target entities %s not found in states; skipping update", self._all_targets())
             return {
                 "selected_profile": self.selected_profile,
                 "is_enabled": self.is_enabled,
@@ -150,6 +155,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                     if profile_target and (not self.target_entity or self.target_entity == ""):
                         _LOGGER.info("🎯 [COORDINATOR] [%s] Recovered missing target_entity from profile: %s", self.name, profile_target)
                         self.target_entity = profile_target
+                        self.target_entities = collect_targets(container.get("meta", {}), primary=profile_target)
                         
                         # Also update entry data so it persists and disappears from "problematic" list
                         new_data = {**self.entry.data, CONF_TARGET_ENTITY: profile_target}
@@ -214,6 +220,10 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                         elif self.available_profiles:
                             self.selected_profile = self.available_profiles[0]
 
+                    refreshed_targets = collect_targets(container.get("meta", {})) or collect_targets(self.entry.data)
+                    if refreshed_targets:
+                        self.target_entities = refreshed_targets
+                        self.target_entity = refreshed_targets[0]
                     if self.logging_enabled:
                         _LOGGER.info("Refreshed profiles for '%s': %s", self.name, self.available_profiles)
 
@@ -260,11 +270,16 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("Controller '%s' is disabled, skipping schedule application", self.name)
             return
 
-        # If target entity is unknown/unavailable, do not try to call services
-        state = self.hass.states.get(self.target_entity)
-        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            if self.logging_enabled:
-                _LOGGER.debug("Target entity '%s' is %s; skipping service call", self.target_entity, state and state.state)
+        # Skip targets that are unknown/unavailable; stop if none is usable
+        active_targets = []
+        for entity_id in self._all_targets():
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                if self.logging_enabled:
+                    _LOGGER.debug("Target entity '%s' is %s; skipping service call", entity_id, state and state.state)
+                continue
+            active_targets.append(entity_id)
+        if not active_targets:
             return
 
         # Load current profile's schedule
@@ -306,14 +321,22 @@ class CronoStarCoordinator(DataUpdateCoordinator):
             # Compute next change time based on current schedule and value
             next_change = self._get_next_change(schedule, value)
 
-            await self._update_target_entity(value, next_change)
+            for entity_id in active_targets:
+                await self._update_target_entity(value, next_change, entity_id=entity_id)
         else:
             if self.logging_enabled:
                 _LOGGER.debug("No value interpolated for '%s', schedule may be empty", self.name)
 
-    async def _update_target_entity(self, value: float, next_change: tuple[str, int] | None = None):
-        """Update the target entity with the scheduled value."""
-        entity_id = self.target_entity
+    def _all_targets(self) -> list[str]:
+        """Return every controlled entity ID (primary first, never empty strings)."""
+        targets = list(getattr(self, "target_entities", None) or [])
+        if self.target_entity and self.target_entity not in targets:
+            targets.insert(0, self.target_entity)
+        return targets
+
+    async def _update_target_entity(self, value: float, next_change: tuple[str, int] | None = None, entity_id: str | None = None):
+        """Update a target entity (default: the primary one) with the scheduled value."""
+        entity_id = entity_id or self.target_entity
         domain = entity_id.split(".")[0]
         success = False
         service_called = "none"

@@ -161,10 +161,17 @@ apply_now:
   fields:
     target_entity:
       name: Target entity_id
-      description: Entity to control.
+      description: Primary entity to control (comma-separated IDs are also accepted).
       required: true
       selector:
         entity:
+    target_entities:
+      name: Additional target entities
+      description: Optional list of extra entities controlled with the same schedule.
+      required: false
+      selector:
+        entity:
+          multiple: true
     preset_type:
       name: Preset type
       description: Preset type.

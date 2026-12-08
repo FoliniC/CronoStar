@@ -7,6 +7,7 @@ from homeassistant.components.frontend import async_register_built_in_panel
 from homeassistant.core import HomeAssistant
 from ..const import DOMAIN, STORAGE_DIR
 from ..utils.filename_builder import build_profile_filename
+from ..utils.targets import collect_targets
 from datetime import timedelta
 from homeassistant.util import dt as dt_util
 
@@ -48,6 +49,7 @@ def _get_orphaned_profiles(profiles_dir: Path, seen_prefixes: set):
                         "title": meta.get("name") or meta.get("title") or f.name,
                         "prefix": prefix,
                         "target": target,
+                        "target_entities": collect_targets(meta),
                         "preset": meta.get("preset_type")
                     })
                     # Add to seen_prefixes to avoid duplicates within the file scan itself
@@ -83,6 +85,7 @@ async def write_dashboard_yaml(hass: HomeAssistant, filename: str):
                 "title": entry.title,
                 "prefix": prefix,
                 "target": target,
+                "target_entities": collect_targets(entry.data),
                 "preset": entry.data.get("preset_type")
             })
             seen_prefixes.add(prefix)
@@ -156,9 +159,11 @@ async def write_dashboard_yaml(hass: HomeAssistant, filename: str):
             status_tag = " [ORFANO]"
 
         # Costruisco un titolo parlante per l'header del controller
-        full_title = f"{info['title']}{status_tag} → {target_display}"
+        targets = info.get("target_entities") or ([target] if target else [])
+        display_targets = ", ".join(targets) if len(targets) > 1 else target_display
+        full_title = f"{info['title']}{status_tag} → {display_targets}"
 
-        cards.append({
+        card_def = {
             "type": "custom:cronostar-card",
             "view_mode": "admin",
             "global_prefix": prefix,
@@ -167,7 +172,10 @@ async def write_dashboard_yaml(hass: HomeAssistant, filename: str):
             "title": full_title,
             "card_id": f"admin-{prefix.replace('_', '-')}",
             "initially_collapsed": True
-        })
+        }
+        if len(targets) > 1:
+            card_def["target_entities"] = targets
+        cards.append(card_def)
 
     # Add header card at the top (once)
     cards.insert(0, {

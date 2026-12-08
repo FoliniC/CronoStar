@@ -81,6 +81,14 @@ class CronoStarCurrentSensor(CoordinatorEntity, SensorEntity):
             "sw_version": str(coordinator.hass.data[DOMAIN].get("version", "unknown")),
         }
 
+    def _target_entities(self) -> list[str]:
+        """Return all controlled entities (falls back to the primary target)."""
+        targets = getattr(self.coordinator, "target_entities", None)
+        if isinstance(targets, (list, tuple)) and targets:
+            return list(targets)
+        primary = self.coordinator.target_entity
+        return [primary] if primary else []
+
     @property
     def native_value(self) -> float | None:
         """Return the current scheduled value."""
@@ -96,6 +104,7 @@ class CronoStarCurrentSensor(CoordinatorEntity, SensorEntity):
                 "active_profile": "Default",
                 "is_enabled": True,
                 "target_entity": self.coordinator.target_entity,
+                "target_entities": self._target_entities(),
                 "all_profiles": [],
             }
 
@@ -103,6 +112,7 @@ class CronoStarCurrentSensor(CoordinatorEntity, SensorEntity):
             "active_profile": self.coordinator.data.get("selected_profile"),
             "is_enabled": self.coordinator.data.get("is_enabled", True),
             "target_entity": self.coordinator.target_entity,
+            "target_entities": self._target_entities(),
             "all_profiles": self.coordinator.data.get("available_profiles", []),
         }
 

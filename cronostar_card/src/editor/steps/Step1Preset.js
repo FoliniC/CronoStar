@@ -5,6 +5,7 @@ import {
   normalizePrefix,
 } from "../../utils/prefix_utils.js";
 import { CARD_CONFIG_PRESETS } from "../../config.js";
+import { getTargetEntities } from "../../utils/target_utils.js";
 
 export class Step1Preset {
   constructor(editor) {
@@ -21,6 +22,8 @@ export class Step1Preset {
       getEffectivePrefix(this.editor._config);
     const prefixValid = isValidPrefix(currentPrefix);
     const applyEntity = this.editor._config.target_entity || "";
+    const allTargets = getTargetEntities(this.editor._config);
+    const extraTargets = allTargets.slice(1);
     const minimalConfigComplete = prefixValid && !!applyEntity;
 
     const domains = this.getApplyIncludeDomains();
@@ -100,6 +103,50 @@ export class Step1Preset {
                       "{domains}": domains.join(", "),
                     })}</span
                   >
+                </div>
+              `
+            : ""}
+          ${applyEntity
+            ? html`
+                <div
+                  class="extra-targets-section"
+                  style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--divider-color, rgba(255,255,255,0.12));"
+                >
+                  <label class="field-label" style="font-size: 0.9rem;">
+                    ${this.editor.i18n._t("fields.extra_targets_label")}
+                  </label>
+                  <div class="field-description" style="margin-bottom: 8px;">
+                    ${this.editor.i18n._t("fields.extra_targets_desc")}
+                  </div>
+                  ${extraTargets.length > 0 && !this._hasHaSelector()
+                    ? html`
+                        <div
+                          class="extra-targets-list"
+                          style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;"
+                        >
+                          ${extraTargets.map(
+                            (eid) => html`
+                              <span
+                                class="extra-target-chip"
+                                style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 16px; background: rgba(3, 169, 244, 0.14); border: 1px solid rgba(3, 169, 244, 0.35); font-size: 0.85rem;"
+                              >
+                                <code>${eid}</code>
+                                <button
+                                  type="button"
+                                  class="extra-target-remove"
+                                  aria-label="Remove ${eid}"
+                                  style="background: none; border: none; color: inherit; cursor: pointer; font-weight: bold; padding: 0 2px; line-height: 1;"
+                                  @click=${() => this._removeExtraTarget(eid)}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            `,
+                          )}
+                        </div>
+                      `
+                    : ""}
+                  ${this._renderExtraTargetPicker(domains, extraTargets)}
                 </div>
               `
             : ""}
@@ -325,6 +372,153 @@ export class Step1Preset {
     // Do NOT call _handleFinishClick as it tries to finish the entire wizard.
     // Instead, just move to the next step.
     this.editor._step = 2;
+    this.editor.requestUpdate();
+  }
+
+  _hasHaSelector() {
+    return (
+      typeof customElements !== "undefined" &&
+      !!customElements.get("ha-selector")
+    );
+  }
+
+  _renderExtraTargetPicker(domains, extraTargets = []) {
+    const label = this.editor.i18n._t("fields.add_extra_target_placeholder");
+    const hass = this.editor.hass;
+    if (!hass) return html``;
+
+    const hasSelector = this._hasHaSelector();
+    const hasPicker =
+      typeof customElements !== "undefined" &&
+      !!customElements.get("ha-entity-picker");
+
+    if (hasSelector) {
+      return html`
+        <ha-selector
+          .hass=${hass}
+          .label=${label}
+          .value=${extraTargets}
+          .selector=${{ entity: { domain: domains, multiple: true } }}
+          @value-changed=${(ev) => {
+            ev.stopPropagation();
+            this._setExtraTargets(ev?.detail?.value);
+          }}
+        ></ha-selector>
+      `;
+    }
+
+    const onSelect = (ev) => {
+      const val = ev?.detail?.value || "";
+      if (val) {
+        this._addExtraTarget(val);
+        if (ev.target) ev.target.value = "";
+      }
+    };
+
+    if (hasPicker) {
+      return html`
+        <ha-entity-picker
+          .hass=${hass}
+          .label=${label}
+          .value=${""}
+          .includeDomains=${domains}
+          allow-custom-entity
+          @value-changed=${onSelect}
+        ></ha-entity-picker>
+      `;
+    }
+
+    return html`
+      <ha-textfield
+        .label=${label}
+        .value=${""}
+        @change=${(e) => {
+          const val = (e?.target?.value || "").trim();
+          if (val) {
+            this._addExtraTarget(val);
+            e.target.value = "";
+          }
+        }}
+        style="width: 100%;"
+      ></ha-textfield>
+    `;
+  }
+
+  _setExtraTargets(values) {
+    const primary = String(this.editor._config?.target_entity || "").trim();
+    const rawList = Array.isArray(values)
+      ? values
+      : values
+        ? [values]
+        : [];
+    const extras = [];
+    for (const item of rawList) {
+      const cleaned = String(item || "").trim();
+      if (cleaned && cleaned !== primary && !extras.includes(cleaned)) {
+        extras.push(cleaned);
+      }
+    }
+    this.editor._ignoreInboundUntil = Date.now() + 2000;
+    const nextConfig = { ...this.editor._config };
+    if (primary) {
+      nextConfig.target_entity = primary;
+      if (extras.length > 0) {
+        nextConfig.target_entities = [primary, ...extras];
+      } else {
+        delete nextConfig.target_entities;
+      }
+    } else if (extras.length > 0) {
+      nextConfig.target_entity = extras[0];
+      if (extras.length > 1) {
+        nextConfig.target_entities = extras;
+      } else {
+        delete nextConfig.target_entities;
+      }
+    } else {
+      delete nextConfig.target_entities;
+    }
+    this.editor._config = nextConfig;
+    this.editor._dispatchConfigChanged(true);
+    this.editor.requestUpdate();
+  }
+
+  _addExtraTarget(entityId) {
+    const cleaned = String(entityId || "").trim();
+    if (!cleaned) return;
+    const current = getTargetEntities(this.editor._config);
+    if (current.includes(cleaned)) return;
+    this.editor._ignoreInboundUntil = Date.now() + 2000;
+    const updated = [...current, cleaned];
+    const nextConfig = {
+      ...this.editor._config,
+      target_entity: updated[0],
+    };
+    if (updated.length > 1) {
+      nextConfig.target_entities = updated;
+    } else {
+      delete nextConfig.target_entities;
+    }
+    this.editor._config = nextConfig;
+    this.editor._dispatchConfigChanged(true);
+    this.editor.requestUpdate();
+  }
+
+  _removeExtraTarget(entityId) {
+    const cleaned = String(entityId || "").trim();
+    const current = getTargetEntities(this.editor._config);
+    this.editor._ignoreInboundUntil = Date.now() + 2000;
+    const updated = current.filter((e) => e !== cleaned);
+    const nextConfig = { ...this.editor._config };
+    if (updated.length > 0) {
+      nextConfig.target_entity = updated[0];
+    }
+    if (updated.length > 1) {
+      nextConfig.target_entities = updated;
+    } else {
+      delete nextConfig.target_entities;
+    }
+    this.editor._config = nextConfig;
+    this.editor._dispatchConfigChanged(true);
     this.editor.requestUpdate();
   }
 

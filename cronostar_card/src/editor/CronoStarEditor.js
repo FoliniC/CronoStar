@@ -7,6 +7,7 @@ import {
   extractCardConfig,
 } from "../config.js";
 import { log } from "../utils/logger_utils.js";
+import { getTargetEntities } from "../utils/target_utils.js";
 import {
   normalizePrefix,
   isValidPrefix,
@@ -62,12 +63,7 @@ export class CronoStarEditor extends LitElement {
   static get styles() {
     return css`
       :host {
-        --primary-text-color: var(--primary-text-color, #ffffff);
-        --secondary-text-color: var(--secondary-text-color, #cbd5e1);
         --tertiary-text-color: var(--secondary-text-color, #94a3b8);
-        --primary-color: var(--primary-color, #03a9f4);
-        --divider-color: var(--divider-color, rgba(255, 255, 255, 0.1));
-        --card-background-color: var(--card-background-color, #1e293b);
         --paper-dialog-background-color: var(--card-background-color, #1e293b);
         --background-color-secondary: var(--secondary-background-color, #1e293b);
         
@@ -1127,6 +1123,9 @@ export class CronoStarEditor extends LitElement {
         } else if (this._step > 0) {
           const protectedFields = {
             target_entity: this._config.target_entity,
+            ...(this._config.target_entities
+              ? { target_entities: this._config.target_entities }
+              : {}),
             global_prefix: this._config.global_prefix,
             preset_type: this._config.preset_type,
             enabled_entity: this._config.enabled_entity,
@@ -1312,11 +1311,12 @@ export class CronoStarEditor extends LitElement {
       const sanitizedConfig = extractCardConfig(this._config);
 
       const meta = { ...sanitizedConfig };
+      const allTargets = getTargetEntities(sanitizedConfig);
       meta.entities = [
-        sanitizedConfig.target_entity,
+        ...allTargets,
         sanitizedConfig.enabled_entity,
         sanitizedConfig.profiles_select_entity,
-      ].filter((e) => !!e);
+      ].filter((e, idx, arr) => !!e && arr.indexOf(e) === idx);
 
       Logger.log(
         "EDITOR",
@@ -1443,6 +1443,29 @@ export class CronoStarEditor extends LitElement {
     this._ignoreInboundUntil = Date.now() + 2000;
 
     const newConfig = { ...this._config, [key]: value };
+
+    // Keep target_entities synchronized when primary target_entity changes
+    if (key === "target_entity" && Array.isArray(this._config?.target_entities)) {
+      const oldPrimary = this._config.target_entity;
+      const extras = this._config.target_entities.filter(
+        (e) => e && e !== oldPrimary && e !== value,
+      );
+      if (value) {
+        if (extras.length > 0) {
+          newConfig.target_entities = [value, ...extras];
+        } else {
+          delete newConfig.target_entities;
+        }
+      } else if (extras.length > 1) {
+        newConfig.target_entity = extras[0];
+        newConfig.target_entities = extras;
+      } else if (extras.length === 1) {
+        newConfig.target_entity = extras[0];
+        delete newConfig.target_entities;
+      } else {
+        delete newConfig.target_entities;
+      }
+    }
     newConfig.type = this._config.type || DEFAULT_CONFIG.type;
     if ("entity_prefix" in newConfig) delete newConfig.entity_prefix;
     this._config = newConfig;
@@ -1554,6 +1577,29 @@ export class CronoStarEditor extends LitElement {
 
     const newConfig = { ...this._config, [key]: value };
 
+    // Keep target_entities synchronized when primary target_entity changes
+    if (key === "target_entity" && Array.isArray(this._config?.target_entities)) {
+      const oldPrimary = this._config.target_entity;
+      const extras = this._config.target_entities.filter(
+        (e) => e && e !== oldPrimary && e !== value,
+      );
+      if (value) {
+        if (extras.length > 0) {
+          newConfig.target_entities = [value, ...extras];
+        } else {
+          delete newConfig.target_entities;
+        }
+      } else if (extras.length > 1) {
+        newConfig.target_entity = extras[0];
+        newConfig.target_entities = extras;
+      } else if (extras.length === 1) {
+        newConfig.target_entity = extras[0];
+        delete newConfig.target_entities;
+      } else {
+        delete newConfig.target_entities;
+      }
+    }
+
     // Explicitly enforce stable type to avoid reconstruction
     newConfig.type = this._config.type || DEFAULT_CONFIG.type;
 
@@ -1623,6 +1669,26 @@ export class CronoStarEditor extends LitElement {
       // EXTREME PROTECTION: Block all inbound setConfig for 10 seconds or until finished
       this._ignoreInboundUntil = Date.now() + 10000;
 
+      try {
+        // 2. Perform backend operations (data analysis/initialization) BEFORE closing wizard
+        // so that card re-registration reads the updated metadata (including target_entities).
+        console.info("[CronoStar Editor] Calling backend initialization...");
+        const result = await handleInitializeData(
+          this.hass,
+          finalConfig,
+          this._language,
+        );
+        this.showToast(result.message);
+
+        if (isFinalStep) {
+          this._step = 5;
+          this.requestUpdate();
+        }
+      } catch (e) {
+        log("error", this._config.logging_enabled, "Finish error:", e);
+        this.showToast(`✗ ${e.message}`);
+      }
+
       console.info("[CronoStar Editor] Dispatching final config-changed with _close_wizard: true");
       this.dispatchEvent(
         new CustomEvent("config-changed", {
@@ -1632,7 +1698,7 @@ export class CronoStarEditor extends LitElement {
         }),
       );
 
-      // ✅ FIX: Dispatch closure event IMMEDIATELY
+      // ✅ FIX: Dispatch closure event AFTER backend save completes
       console.info("[CronoStar Editor] Dispatching UI closure signals.");
       const doneEvent = new CustomEvent("cronostar-wizard-done", {
         bubbles: true,
@@ -1644,29 +1710,6 @@ export class CronoStarEditor extends LitElement {
 
       // ✅ FIX: Trigger HA Save button if we are in a dialog
       this._clickHASaveButton();
-
-      try {
-        // 2. Perform backend operations (data analysis/initialization)
-        console.info("[CronoStar Editor] Calling backend initialization...");
-        const result = await handleInitializeData(
-          this.hass,
-          finalConfig,
-          this._language,
-        );
-        this.showToast(result.message);
-
-        // 3. FINAL ACTION: If we are in the standard HA Editor (not internal), 
-        // we might want to trigger the standard Save logic if it hasn't happened.
-        // But since we already dispatched config-changed, HA should have the data.
-        
-        if (isFinalStep) {
-          this._step = 5;
-          this.requestUpdate();
-        }
-      } catch (e) {
-        log("error", this._config.logging_enabled, "Finish error:", e);
-        this.showToast(`✗ ${e.message}`);
-      }
     } else {
       // Not at the end yet, just move next if possible
       if (this.wizard && typeof this.wizard._nextStep === "function") {

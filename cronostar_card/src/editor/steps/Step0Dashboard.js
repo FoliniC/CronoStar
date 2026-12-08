@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { EditorI18n } from "../EditorI18n.js";
+import { formatTargetEntities } from "../../utils/target_utils.js";
 
 export class Step0Dashboard {
   constructor(editor) {
@@ -187,7 +188,7 @@ export class Step0Dashboard {
               <div class="cc-title">${this._getControllerTitle(fileInfo)}</div>
               <div class="cc-meta">
                 Prefix: <code>${fileInfo.global_prefix}</code><br>
-                Target: <code>${fileInfo.meta?.target_entity || "—"}</code><br>
+                Target: <code>${formatTargetEntities(fileInfo.meta, "—")}</code><br>
                 Profiles: ${fileInfo.profiles?.length || 0}
               </div>
 

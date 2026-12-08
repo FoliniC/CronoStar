@@ -17,7 +17,7 @@
         "data": {
           "name": "Controller Name",
           "preset_type": "Preset Type",
-          "target_entity": "Target Entity",
+          "target_entity": "Target Entity (or comma-separated list)",
           "global_prefix": "Global Prefix",
           "logging_enabled": "Enable Debug Logging"
         }
@@ -61,7 +61,7 @@
         "data": {
           "name": "Controller Name",
           "preset_type": "Preset Type",
-          "target_entity": "Target Entity",
+          "target_entity": "Target Entity (or comma-separated list)",
           "global_prefix": "Global Prefix",
           "logging_enabled": "Enable Debug Logging",
           "language": "UI Language"

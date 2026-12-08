@@ -11,6 +11,7 @@ from custom_components.cronostar.storage.settings_manager import SettingsManager
 from custom_components.cronostar.storage.storage_manager import StorageManager
 from custom_components.cronostar.utils.error_handler import log_operation, handle_service_errors
 from custom_components.cronostar.utils.prefix_normalizer import clamp_to_entity_bounds
+from custom_components.cronostar.utils.targets import collect_targets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -183,25 +184,27 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
                     if not global_prefix:
                         validation_errors.append("Missing global prefix")
 
-                    if not target_entity:
+                    all_targets = collect_targets(meta)
+                    if not all_targets:
                         validation_errors.append("Target entity not configured")
                     else:
-                        entity_state = hass.states.get(target_entity)
-                        if not entity_state:
-                            if hass.is_running:
-                                validation_warnings.append(f"Target entity '{target_entity}' not found in Home Assistant")
+                        for tgt in all_targets:
+                            entity_state = hass.states.get(tgt)
+                            if not entity_state:
+                                if hass.is_running:
+                                    validation_warnings.append(f"Target entity '{tgt}' not found in Home Assistant")
+                                else:
+                                    validation_warnings.append(f"Target entity '{tgt}' not yet available")
                             else:
-                                validation_warnings.append(f"Target entity '{target_entity}' not yet available")
-                        else:
-                            # Coherence check
-                            entity_unit = entity_state.attributes.get("unit_of_measurement")
-                            if entity_unit:
-                                is_thermal = any(u in entity_unit for u in ["°C", "°F", "K"])
-                                is_power = any(u in entity_unit.upper() for u in ["W", "KW", "A"])
-                                if preset_type == "ev_charging" and is_thermal:
-                                    validation_errors.append(f"Preset is EV Charging but unit is '{entity_unit}'")
-                                elif preset_type == "thermostat" and is_power:
-                                    validation_errors.append(f"Preset is Thermostat but unit is '{entity_unit}'")
+                                # Coherence check
+                                entity_unit = entity_state.attributes.get("unit_of_measurement")
+                                if entity_unit:
+                                    is_thermal = any(u in entity_unit for u in ["°C", "°F", "K"])
+                                    is_power = any(u in entity_unit.upper() for u in ["W", "KW", "A"])
+                                    if preset_type == "ev_charging" and is_thermal:
+                                        validation_errors.append(f"Preset is EV Charging but unit is '{entity_unit}'")
+                                    elif preset_type == "thermostat" and is_power:
+                                        validation_errors.append(f"Preset is Thermostat but unit is '{entity_unit}'")
 
                     # Profile count
                     if not data.get("profiles"):
@@ -240,12 +243,13 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
 
     @handle_service_errors
     async def apply_now_handler(call: ServiceCall):
-        target_entity = call.data.get("target_entity")
+        targets = collect_targets(call.data)
+        target_entity = targets[0] if targets else None
         preset_type = call.data.get("preset_type")
         global_prefix = call.data.get("global_prefix", "")
         profile_name = call.data.get("profile_name")
 
-        if not target_entity:
+        if not targets:
             _LOGGER.warning("apply_now: missing target_entity")
             return
 
@@ -332,53 +336,54 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
                     next_time_str = _minutes_to_time(nm)
                     next_in_minutes = (nm - current_minutes) if nm > current_minutes else (1440 - current_minutes + nm)
 
-            # Apply to target entity
-            domain = target_entity.split(".")[0]
-            service_called = "none"
+            # Apply to every target entity (primary first)
+            for entity_id in targets:
+                domain = entity_id.split(".")[0]
+                service_called = "none"
 
-            if domain == "climate":
-                service_called = "climate.set_temperature"
-                await hass.services.async_call("climate", "set_temperature", {"entity_id": target_entity, "temperature": value}, blocking=False)
-            elif domain in ["switch", "light", "fan"]:
-                service = "turn_on" if value > 0 else "turn_off"
-                service_called = f"{domain}.{service}"
-                await hass.services.async_call(domain, service, {"entity_id": target_entity}, blocking=False)
-            elif domain == "input_number":
-                service_called = "input_number.set_value"
-                apply_val = clamp_to_entity_bounds(hass, target_entity, value)
-                await hass.services.async_call("input_number", "set_value", {"entity_id": target_entity, "value": apply_val}, blocking=False)
-            elif domain == "input_select":
-                 _LOGGER.warning("apply_now: input_select target not directly supported yet via interpolation")
-                 return
-            elif domain == "cover":
-                service_called = "cover.set_cover_position"
-                await hass.services.async_call("cover", "set_cover_position", {"entity_id": target_entity, "position": int(value)}, blocking=False)
-            else:
-                _LOGGER.warning("apply_now: Unsupported domain '%s'", domain)
-                return
+                if domain == "climate":
+                    service_called = "climate.set_temperature"
+                    await hass.services.async_call("climate", "set_temperature", {"entity_id": entity_id, "temperature": value}, blocking=False)
+                elif domain in ["switch", "light", "fan"]:
+                    service = "turn_on" if value > 0 else "turn_off"
+                    service_called = f"{domain}.{service}"
+                    await hass.services.async_call(domain, service, {"entity_id": entity_id}, blocking=False)
+                elif domain == "input_number":
+                    service_called = "input_number.set_value"
+                    apply_val = clamp_to_entity_bounds(hass, entity_id, value)
+                    await hass.services.async_call("input_number", "set_value", {"entity_id": entity_id, "value": apply_val}, blocking=False)
+                elif domain == "input_select":
+                    _LOGGER.warning("apply_now: input_select target '%s' not directly supported yet via interpolation", entity_id)
+                    continue
+                elif domain == "cover":
+                    service_called = "cover.set_cover_position"
+                    await hass.services.async_call("cover", "set_cover_position", {"entity_id": entity_id, "position": int(value)}, blocking=False)
+                else:
+                    _LOGGER.warning("apply_now: Unsupported domain '%s'", domain)
+                    continue
 
-            # Highlighted info line for quick discovery
-            if next_time_str is not None and next_in_minutes is not None:
-                _LOGGER.info(
-                    "🔷⏱️ Manual apply for profile '%s' on %s at %s (graph) → next change at %s (in %d min)",
-                    profile_name,
-                    target_entity,
-                    current_time_str,
-                    next_time_str,
-                    next_in_minutes,
+                # Highlighted info line for quick discovery
+                if next_time_str is not None and next_in_minutes is not None:
+                    _LOGGER.info(
+                        "🔷⏱️ Manual apply for profile '%s' on %s at %s (graph) → next change at %s (in %d min)",
+                        profile_name,
+                        entity_id,
+                        current_time_str,
+                        next_time_str,
+                        next_in_minutes,
+                    )
+
+                log_operation(
+                    "Manual apply value",
+                    True,
+                    entity=entity_id,
+                    value=value,
+                    service=service_called,
+                    profile=profile_name,
+                    graph_time=current_time_str,
+                    next_change=next_time_str if next_time_str is not None else "none",
+                    next_in_minutes=next_in_minutes if next_in_minutes is not None else -1,
                 )
-
-            log_operation(
-                "Manual apply value",
-                True,
-                entity=target_entity,
-                value=value,
-                service=service_called,
-                profile=profile_name,
-                graph_time=current_time_str,
-                next_change=next_time_str if next_time_str is not None else "none",
-                next_in_minutes=next_in_minutes if next_in_minutes is not None else -1,
-            )
 
         except HomeAssistantError:
             raise

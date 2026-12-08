@@ -8,6 +8,10 @@ import {
   VERSION,
 } from "../config.js";
 import { Logger } from "../utils.js";
+import {
+  formatTargetEntities,
+  getTargetEntities,
+} from "../utils/target_utils.js";
 
 export class CardRenderer {
   constructor(card) {
@@ -138,7 +142,7 @@ export class CardRenderer {
               <ha-icon icon="mdi:close"></ha-icon>
             </ha-icon-button>
           </div>
-          <div style="padding: 16px; width: 100%; box-sizing: border-box; overflow-y: auto; flex: 1; min-height: 0;">
+          <div style="padding: 16px; width: 100%; box-sizing: border-box; overflow-y: auto; flex: 1; min-height: 0; background: var(--ha-card-background, var(--card-background-color, #ffffff)); color: var(--primary-text-color);">
             <cronostar-card-editor
               .hass=${this.card.hass}
               .config=${this.card.config}
@@ -344,7 +348,7 @@ export class CardRenderer {
           >
             <strong>Entity:</strong>
             <span style="font-family: monospace; margin-left: 4px;"
-              >${config.target_entity || "N/A"}</span
+              >${formatTargetEntities(config, "N/A")}</span
             >
           </div>
           <div
@@ -603,7 +607,7 @@ export class CardRenderer {
               <ha-icon icon="mdi:close"></ha-icon>
             </ha-icon-button>
           </div>
-          <div style="padding: 16px; width: 100%; box-sizing: border-box; overflow-y: auto; flex: 1; min-height: 0;">
+          <div style="padding: 16px; width: 100%; box-sizing: border-box; overflow-y: auto; flex: 1; min-height: 0; background: var(--ha-card-background, var(--card-background-color, #ffffff)); color: var(--primary-text-color);">
             <cronostar-card-editor
               .hass=${this.card.hass}
               .config=${this.card.config}
@@ -754,7 +758,7 @@ export class CardRenderer {
 
     // ✅ FIX: Hide chart if not operational
     const isBroken =
-      !this.card.config?.target_entity &&
+      getTargetEntities(this.card.config).length === 0 &&
       !isEditor &&
       !isPickerPreview &&
       this.card.initialLoadComplete &&

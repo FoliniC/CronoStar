@@ -48,6 +48,7 @@ async def websocket_get_controllers(
                     "preset_type": entry.data.get("preset_type"),
                     "global_prefix": entry.data.get("global_prefix"),
                     "target_entity": entry.data.get("target_entity"),
+                    "target_entities": entry.data.get("target_entities"),
                     "title": entry.data.get("title"),
                     "min_value": entry.data.get("min_value"),
                     "max_value": entry.data.get("max_value"),

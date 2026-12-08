@@ -30,6 +30,7 @@ from .const import (
     DOMAIN,
 )
 from .utils.prefix_normalizer import PRESETS_CONFIG
+from .utils.targets import collect_targets, invalid_targets, normalize_target_fields, parse_targets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,8 +118,10 @@ class CronoStarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_controller(self, user_input=None):
         """Step 1: Create a controller entry with basic fields."""
         if user_input is not None:
-            # Basic validation: ensure target entity looks like domain.object_id
-            if "." not in user_input[CONF_TARGET_ENTITY]:
+            # Basic validation: every target must look like domain.object_id
+            # (several entities can be entered separated by commas)
+            targets = parse_targets(user_input[CONF_TARGET_ENTITY])
+            if not targets or invalid_targets(targets):
                 return self.async_show_form(
                     step_id="controller",
                     data_schema=self._get_controller_schema(user_input),
@@ -126,6 +129,8 @@ class CronoStarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
 
             self._controller_data.update(user_input)
+            self._controller_data.pop("target_entities", None)
+            self._controller_data.update(normalize_target_fields(self._controller_data))
             # FORCE OPEN NEXT STEP
             return await self.async_step_card_config()
 
@@ -301,6 +306,8 @@ class CronoStarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "y_axis_label": self._controller_data.get(CONF_Y_AXIS_LABEL),
                 "allow_max_value": self._controller_data.get(CONF_ALLOW_MAX_VALUE),
             }
+            if self._controller_data.get("target_entities"):
+                card_json["target_entities"] = list(self._controller_data["target_entities"])
 
             # 3. Add to view
             if isinstance(config, dict) and "views" in config and len(config["views"]) > view_index:
@@ -377,24 +384,45 @@ class CronoStarOptionsFlow(config_entries.OptionsFlow):
 
         # 2. Controller Options (Entity Config Entry)
         if user_input is not None:
+            if CONF_TARGET_ENTITY in user_input:
+                targets = parse_targets(user_input.get(CONF_TARGET_ENTITY))
+                if not targets or invalid_targets(targets):
+                    return self.async_show_form(
+                        step_id="init",
+                        data_schema=self._get_controller_options_schema(user_input),
+                        errors={CONF_TARGET_ENTITY: "invalid"},
+                    )
             self._options_data.update(user_input)
+            if CONF_TARGET_ENTITY in user_input or "target_entities" in user_input:
+                self._options_data.update(normalize_target_fields(self._options_data))
             _LOGGER.debug("[OptionsFlow] init step submitted. Data so far: %s", self._options_data)
             # FORCE OPEN PRESET CONFIG
             return await self.async_step_card_config()
 
-        # Schema with current values (Wizard Style Step 1)
-        current_name = self._config_entry.data.get(CONF_NAME, self._config_entry.title)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self._get_controller_options_schema(),
+            description_placeholders={"info": f"Configure options for controller '{self._config_entry.title}'"},
+        )
+
+    def _get_controller_options_schema(self, defaults=None):
+        """Return the step-1 schema, pre-filled from the entry (or from rejected user input)."""
+        defaults = defaults or {}
         import re
 
+        current_name = defaults.get(CONF_NAME) or self._config_entry.data.get(CONF_NAME, self._config_entry.title)
         current_name = re.sub(r"\s*\[v\d+\.\d+\.\d+\]", "", current_name)
         if current_name.startswith("CronoStar: "):
             current_name = current_name[len("CronoStar: ") :]
 
-        current_preset = self._config_entry.data.get(CONF_PRESET, "thermostat")
-        current_target = self._config_entry.data.get(CONF_TARGET_ENTITY, "")
-        current_prefix = self._config_entry.data.get(CONF_GLOBAL_PREFIX, "cronostar_")
+        current_preset = defaults.get(CONF_PRESET) or self._config_entry.data.get(CONF_PRESET, "thermostat")
+        # Several targets are shown/entered as a comma-separated list
+        current_target = defaults.get(CONF_TARGET_ENTITY)
+        if current_target is None:
+            current_target = ", ".join(collect_targets(self._config_entry.data))
+        current_prefix = defaults.get(CONF_GLOBAL_PREFIX) or self._config_entry.data.get(CONF_GLOBAL_PREFIX, "cronostar_")
 
-        schema = vol.Schema(
+        return vol.Schema(
             {
                 vol.Required(CONF_NAME, default=current_name): str,
                 vol.Required(CONF_PRESET, default=current_preset): vol.In(
@@ -403,12 +431,6 @@ class CronoStarOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(CONF_TARGET_ENTITY, default=current_target): str,
                 vol.Optional(CONF_GLOBAL_PREFIX, default=current_prefix): str,
             }
-        )
-
-        return self.async_show_form(
-            step_id="init",
-            data_schema=schema,
-            description_placeholders={"info": f"Configure options for controller '{self._config_entry.title}'"},
         )
 
     async def async_step_card_config(self, user_input=None):
@@ -478,6 +500,9 @@ class CronoStarOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             # Merge into entry data and reload
             new_data = {**self._config_entry.data, **self._options_data}
+            if CONF_TARGET_ENTITY in self._options_data and "target_entities" not in self._options_data:
+                # Single target selected: drop stale extra targets
+                new_data.pop("target_entities", None)
 
             # Use name from options_data to build title
             new_name = self._options_data.get(CONF_NAME, self._config_entry.title)

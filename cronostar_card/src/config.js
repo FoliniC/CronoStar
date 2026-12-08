@@ -1,5 +1,6 @@
 /** Configuration management for CronoStar Card */
 import { log } from "./utils/logger_utils.js";
+import { getTargetEntities } from "./utils/target_utils.js";
 export const VERSION = (globalThis.window && globalThis.window.CRONOSTAR_CARD_VERSION) || "6.8.8";
 export const LOGO_URL = "/local/cronostar_card/cronostar-logo.png";
 export const PREVIEW_IMAGE_URL = "/local/cronostar_card/cronostar-preview.png";
@@ -154,8 +155,19 @@ export function validateConfig(config, isLoggingEnabled = false) {
     CARD_CONFIG_PRESETS[presetName] || CARD_CONFIG_PRESETS.thermostat;
   const mergedConfig = { ...DEFAULT_CONFIG, ...presetConfig, ...normalized };
 
+  // Normalize single/multiple target entities
+  const normalizedTargets = getTargetEntities(mergedConfig);
+  if (normalizedTargets.length > 0) {
+    mergedConfig.target_entity = normalizedTargets[0];
+    if (normalizedTargets.length > 1) {
+      mergedConfig.target_entities = normalizedTargets;
+    } else {
+      delete mergedConfig.target_entities;
+    }
+  }
+
   // ✅ FIX: Force configured status if core fields are present, even if previously marked as not_configured
-  const hasCore = normalized.global_prefix && normalized.target_entity;
+  const hasCore = normalized.global_prefix && normalizedTargets.length > 0;
   if (hasCore) {
     mergedConfig.not_configured = false;
   } else if (normalized.global_prefix && normalized.not_configured !== true) {
@@ -218,6 +230,7 @@ export function extractCardConfig(src = {}) {
     "preset_type",
     "global_prefix",
     "target_entity",
+    "target_entities",
     "enabled_entity",
     "profiles_select_entity",
     "min_value",

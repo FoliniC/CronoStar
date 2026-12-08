@@ -4,6 +4,10 @@ import {
   getEffectivePrefix,
   getAliasWithPrefix,
 } from "../utils/prefix_utils.js";
+import {
+  formatTargetEntities,
+  getTargetEntities,
+} from "../utils/target_utils.js";
 import { copyToClipboard } from "../editor/services/service_handlers.js";
 
 export class CardEventHandlers {
@@ -426,7 +430,8 @@ export class CardEventHandlers {
       this.showNotification(localize("ui.waiting_profile_restore"), "error");
       return;
     }
-    const targetEntity = this.card.config.target_entity;
+    const targets = getTargetEntities(this.card.config);
+    const targetEntity = targets[0];
     if (!targetEntity) {
       Logger.error(
         "APPLY",
@@ -485,6 +490,7 @@ export class CardEventHandlers {
 
       const applyNowPayload = {
         target_entity: targetEntity,
+        ...(targets.length > 1 ? { target_entities: targets } : {}),
         preset_type: this.card.selectedPreset,
         allow_max_value: this.card.config.allow_max_value,
         global_prefix: effectivePrefix,
@@ -492,6 +498,7 @@ export class CardEventHandlers {
         schedule: scheduleData,
         meta: {
           target_entity: targetEntity,
+          ...(targets.length > 1 ? { target_entities: targets } : {}),
         },
       };
 
@@ -979,7 +986,10 @@ export class CardEventHandlers {
     const preset =
       this.card.config?.preset_type || this.card.config?.preset || "thermostat";
     const prefix = getEffectivePrefix(this.card.config);
-    const targetEntity = this.card.config?.target_entity || "Not configured";
+    const targetEntity = formatTargetEntities(
+      this.card.config,
+      "Not configured",
+    );
     const profileEntity =
       this.card.config?.profiles_select_entity || "Not configured";
     const enabledEntity = this.card.config?.enabled_entity || "Not configured";

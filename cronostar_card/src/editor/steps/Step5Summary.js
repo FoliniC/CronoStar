@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { LOGO_URL } from "../../config.js";
 import { getEffectivePrefix } from "../../utils/prefix_utils.js";
+import { formatTargetEntities } from "../../utils/target_utils.js";
 import { handleInitializeData } from "../services/service_handlers.js";
 
 export class Step5Summary {
@@ -67,6 +68,7 @@ export class Step5Summary {
         "preset_type",
         "global_prefix",
         "target_entity",
+        "target_entities",
         "enabled_entity",
         "profiles_select_entity",
         "min_value",
@@ -97,7 +99,12 @@ export class Step5Summary {
       }
 
       const cardYaml = Object.entries(cleanConfig)
-        .map(([k, v]) => `${k}: ${typeof v === "string" ? "'" + v + "'" : v}`)
+        .map(([k, v]) => {
+          if (Array.isArray(v)) {
+            return `${k}:\n${v.map((item) => `  - '${item}'`).join("\n")}`;
+          }
+          return `${k}: ${typeof v === "string" ? "'" + v + "'" : v}`;
+        })
         .join("\n");
 
       console.log("[Step5Summary] Generated YAML length:", cardYaml.length);
@@ -132,7 +139,7 @@ export class Step5Summary {
             <div class="summary-table">
               <div class="summary-row">
                 <span class="summary-key">Target Entity</span>
-                <span class="summary-val">${this.editor._config.target_entity || "—"}</span>
+                <span class="summary-val">${formatTargetEntities(this.editor._config, "—")}</span>
               </div>
               <div class="summary-row">
                 <span class="summary-key">Global Prefix</span>

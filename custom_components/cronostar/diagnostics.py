@@ -37,6 +37,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "name": coordinator.name,
             "preset": coordinator.preset,
             "target_entity": coordinator.target_entity,
+            "target_entities": getattr(coordinator, "target_entities", [coordinator.target_entity] if coordinator.target_entity else []),
             "selected_profile": coordinator.selected_profile,
             "is_enabled": coordinator.is_enabled,
             "current_value": coordinator.current_value,
