@@ -142,6 +142,40 @@ export class CardEventHandlers {
     };
     Logger.setEnabled(newLoggingState);
 
+    // Persist logging_enabled to backend profile metadata
+    try {
+      const profileName =
+        this.card.selectedProfile ||
+        this.card.profileManager.lastLoadedProfile ||
+        "Default";
+      const presetType =
+        this.card.selectedPreset ||
+        this.card.config.preset_type ||
+        this.card.config.preset ||
+        "thermostat";
+      const globalPrefix =
+        this.card.config.global_prefix ||
+        getEffectivePrefix(this.card.config) ||
+        `cronostar_${presetType}_`;
+
+      if (this.card.hass && profileName && presetType && globalPrefix) {
+        const scheduleData = this.card.stateManager
+          .getData()
+          .map((p) => ({ time: p.time, value: p.value }));
+
+        await this.card.hass.callService("cronostar", "save_profile", {
+          profile_name: profileName,
+          preset_type: presetType,
+          schedule: scheduleData,
+          global_prefix: globalPrefix,
+          meta: { ...this.card.config.meta, logging_enabled: newLoggingState },
+        });
+        Logger.log("UI", "[CronoStar] Logging preference saved to backend");
+      }
+    } catch (err) {
+      Logger.warn("UI", "Failed to save logging preference to backend:", err);
+    }
+
     await this.card.updateComplete;
 
     this.card.isMenuOpen = false;

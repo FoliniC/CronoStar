@@ -1020,6 +1020,7 @@ class ProfileService:
             "target_entity",
             "target_entities",
             "language",
+            "logging_enabled",
             "enabled_entity",
             "profiles_select_entity",
             "entities",

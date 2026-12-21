@@ -6,6 +6,12 @@
 [![Coverage Backend](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/FoliniC/821edf10816a25498418dc71aaa05d5e/raw/cronostar_coverage.json&maxAge=60)](https://github.com/FoliniC/CronoStar)
 [![Coverage Frontend](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/FoliniC/821edf10816a25498418dc71aaa05d5e/raw/cronostar_frontend_coverage.json&maxAge=60)](https://github.com/FoliniC/CronoStar)
 
+## 🚀 Quick Start
+
+1. **Install**: Via HACS - add `https://github.com/FoliniC/CronoStar` as custom integration
+2. **Run**: Add the CronoStar card to your dashboard via the visual wizard
+3. **First result**: See your 24-hour schedule curve appear on the card
+
 **CronoStar** is a visual 24-hour (`00:00–23:59`) scheduler for Home Assistant. Draw interactive time curves or step schedules on a Lovelace card—for thermostats, EV chargers, switches, or covers—save multiple named profiles (such as `Default`, `Eco`, `Weekend`, `Solar`), and let CronoStar automatically apply the scheduled value to your target entity throughout the day with no manual YAML automations required.
 
 ![CronoStar](docs/images/CronostarScreenshot.png)
