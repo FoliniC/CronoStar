@@ -3,7 +3,7 @@ import logging
 import os
 from pathlib import Path
 from datetime import datetime
-from homeassistant.components.frontend import async_register_built_in_panel
+from homeassistant.components.frontend import async_register_built_in_panel, async_remove_panel
 from homeassistant.core import HomeAssistant
 from ..const import DOMAIN, STORAGE_DIR
 from ..utils.filename_builder import build_profile_filename
@@ -11,10 +11,18 @@ from ..utils.targets import collect_targets
 from datetime import timedelta
 from homeassistant.util import dt as dt_util
 
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
 _LOGGER = logging.getLogger(__name__)
 PANEL_URL_PATH = "cronostar-admin"
 DASHBOARD_YAML_FILENAME = "cronostar_dashboard_v600.yaml"
-CURRENT_VERSION = "v6.8.8"
+CURRENT_VERSION = "v7.1.1"
+
+# User settings to preserve from existing dashboard YAML
+PRESERVED_CARD_KEYS = {"logging_enabled", "initially_collapsed", "card_id", "view_mode"}
 
 def _is_real_datetime(obj) -> bool:
     """Strict check for datetime to avoid MagicMock interference."""
@@ -61,9 +69,40 @@ def _get_orphaned_profiles(profiles_dir: Path, seen_prefixes: set):
     
     return orphaned_info
 
+def _load_existing_user_settings(yaml_path: str) -> dict:
+    """Load user-editable settings from existing dashboard YAML to preserve them."""
+    settings = {}
+    if not yaml or not os.path.exists(yaml_path):
+        _LOGGER.debug("YAML not available or file not found: %s", yaml_path)
+        return settings
+    try:
+        with open(yaml_path, "r", encoding="utf-8") as f:
+            existing = yaml.safe_load(f)
+        if not existing:
+            return settings
+        views = existing.get("views", [])
+        for view in views:
+            for card in view.get("cards", []):
+                if card.get("type") == "custom:cronostar-card" and card.get("global_prefix"):
+                    prefix = card["global_prefix"]
+                    # Preserve only known user-editable keys
+                    preserved = {k: v for k, v in card.items() if k in PRESERVED_CARD_KEYS}
+                    if preserved:
+                        settings[prefix] = preserved
+                        _LOGGER.debug("Loaded preserved settings for %s: %s", prefix, preserved)
+    except Exception as e:
+        _LOGGER.warning("Could not load existing dashboard settings: %s", e)
+    _LOGGER.debug("All preserved settings: %s", settings)
+    return settings
+
+
 async def write_dashboard_yaml(hass: HomeAssistant, filename: str):
     yaml_path = hass.config.path(filename)
     profiles_dir = Path(hass.config.path(STORAGE_DIR))
+    
+    # Load existing user settings before regenerating (offload to executor to avoid blocking I/O)
+    existing_settings = await hass.async_add_executor_job(_load_existing_user_settings, yaml_path)
+    
     cards = []
 
     # 1. Gather all sources (ConfigEntries + Orphaned JSON files)
@@ -173,6 +212,11 @@ async def write_dashboard_yaml(hass: HomeAssistant, filename: str):
             "card_id": f"admin-{prefix.replace('_', '-')}",
             "initially_collapsed": True
         }
+        # Apply preserved user settings (logging_enabled, etc.)
+        if prefix in existing_settings:
+            _LOGGER.debug("Preserving settings for %s: %s", prefix, existing_settings[prefix])
+            for key, value in existing_settings[prefix].items():
+                card_def[key] = value
         if len(targets) > 1:
             card_def["target_entities"] = targets
         cards.append(card_def)
@@ -222,20 +266,26 @@ async def write_dashboard_yaml(hass: HomeAssistant, filename: str):
     await hass.async_add_executor_job(_write_file)
 
 async def setup_dashboard(hass):
+    _LOGGER.debug(">>> SETUP_DASHBOARD CALLED FROM DASHBOARD.PY <<<")
     _LOGGER.info("CRONOSTAR_SYSTEM: Starting setup_dashboard task")
     try:
         await write_dashboard_yaml(hass, DASHBOARD_YAML_FILENAME)
 
-        # 🚀 Registrazione Sidebar Panel
-        async_register_built_in_panel(
-            hass,
-            component_name="lovelace",
-            sidebar_title="CronoStar",
-            sidebar_icon="mdi:calendar-star",
-            url_path=PANEL_URL_PATH,
-            config={"mode": "yaml", "title": "CronoStar", "show_in_sidebar": True, "filename": DASHBOARD_YAML_FILENAME},
-            require_admin=True
-        )
-        _LOGGER.info("✅ CronoStar: Sidebar panel registered at /%s", PANEL_URL_PATH)
+        # 🚀 Registrazione Sidebar Panel (evita conflitto se già definito in lovelace dashboards)
+        existing_panels = hass.data.get("frontend_panels", {})
+        if PANEL_URL_PATH in existing_panels:
+            _LOGGER.debug("Sidebar panel /%s already defined in Lovelace; skipping duplicate registration", PANEL_URL_PATH)
+        else:
+            async_register_built_in_panel(
+                hass,
+                component_name="lovelace",
+                sidebar_title="CronoStar",
+                sidebar_icon="mdi:calendar-star",
+                frontend_url_path=PANEL_URL_PATH,
+                config={"mode": "yaml", "title": "CronoStar", "show_in_sidebar": True, "filename": DASHBOARD_YAML_FILENAME},
+                require_admin=True,
+                update=True,
+            )
+            _LOGGER.info("✅ CronoStar: Sidebar panel registered at /%s", PANEL_URL_PATH)
     except Exception as e:
         _LOGGER.error("Failed to setup dashboard panel: %s", e)

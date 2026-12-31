@@ -41,8 +41,7 @@ class StorageManager:
         self._cache_mtimes = {}
         self._cache_lock = asyncio.Lock()
 
-        # Ensure directory exists
-        self.profiles_dir.mkdir(parents=True, exist_ok=True)
+        # Directory creation is deferred to executor I/O operations to avoid blocking the event loop
 
         _LOGGER.info(
             "StorageManager initialized: %s (backups: %s)",
@@ -65,6 +64,11 @@ class StorageManager:
             True if successful
         """
         try:
+            clean_name = (profile_name or "").strip()
+            if clean_name.lower() in {"", "unavailable", "unknown", "none", "null", "undefined"}:
+                _LOGGER.warning("Refusing to save reserved/invalid profile name: %r", profile_name)
+                return False
+            profile_name = clean_name
             filename = build_profile_filename(preset_type, global_prefix)
             filepath = self.profiles_dir / filename
 
@@ -77,11 +81,11 @@ class StorageManager:
                 **metadata,
                 "preset_type": preset_type,
                 "global_prefix": global_prefix,
-                "updated_at": datetime.now().isoformat(),
+                "updated_at": dt_util.now().isoformat(),
             }
 
             # Add entity info to profile data as requested
-            profile_entry = {**profile_data, "updated_at": datetime.now().isoformat()}
+            profile_entry = {**profile_data, "updated_at": dt_util.now().isoformat()}
             if "enabled_entity" in metadata:
                 profile_entry["enabled_entity"] = metadata["enabled_entity"]
             if "profiles_select_entity" in metadata:
@@ -244,6 +248,7 @@ class StorageManager:
                 norm_prefix_meta = prefix if prefix.endswith("_") else f"{prefix}_"
 
             def _get_files():
+                self.profiles_dir.mkdir(parents=True, exist_ok=True)
                 return list(self.profiles_dir.glob("cronostar_*.json"))
 
             # Must run on executor because glob is I/O blocking
@@ -421,7 +426,7 @@ class StorageManager:
 
             container.setdefault("meta", {})
             container["meta"]["last_active_profile"] = active_profile
-            container["meta"]["updated_at"] = datetime.now().isoformat()
+            container["meta"]["updated_at"] = dt_util.now().isoformat()
 
             await self._write_json(filepath, container)
 
@@ -453,7 +458,7 @@ class StorageManager:
 
             container.setdefault("meta", {})
             container["meta"]["is_enabled"] = is_enabled
-            container["meta"]["updated_at"] = datetime.now().isoformat()
+            container["meta"]["updated_at"] = dt_util.now().isoformat()
 
             await self._write_json(filepath, container)
 
@@ -539,7 +544,7 @@ class StorageManager:
 
     async def _write_json(self, filepath: Path, data: dict) -> None:
         """
-        Write JSON data to disk
+        Write JSON data atomically to disk via a temporary file + os.replace.
 
         Args:
             filepath: File path
@@ -547,7 +552,20 @@ class StorageManager:
         """
         try:
             json_str = json.dumps(data, indent=2, ensure_ascii=False)
-            await self.hass.async_add_executor_job(filepath.write_text, json_str, "utf-8")
+
+            def _atomic_write() -> None:
+                filepath.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = filepath.with_suffix(f"{filepath.suffix}.tmp")
+                try:
+                    tmp_path.write_text(json_str, encoding="utf-8")
+                    os.replace(tmp_path, filepath)
+                except PermissionError:
+                    # Fallback if parent directory does not allow creating new files but existing file is writable
+                    if tmp_path.exists():
+                        tmp_path.unlink(missing_ok=True)
+                    filepath.write_text(json_str, encoding="utf-8")
+
+            await self.hass.async_add_executor_job(_atomic_write)
         except Exception as e:
             _LOGGER.error("Error writing %s: %s", filepath.name, e, exc_info=True)
             raise
@@ -564,9 +582,11 @@ class StorageManager:
             backup_name = f"{filepath.stem}_backup_{timestamp}{filepath.suffix}"
             backup_path = filepath.parent / "backups" / backup_name
 
-            backup_path.parent.mkdir(exist_ok=True)
+            def _copy_backup() -> None:
+                backup_path.parent.mkdir(parents=True, exist_ok=True)
+                backup_path.write_bytes(filepath.read_bytes())
 
-            await self.hass.async_add_executor_job(lambda: backup_path.write_bytes(filepath.read_bytes()))
+            await self.hass.async_add_executor_job(_copy_backup)
 
             _LOGGER.debug("Backup created: %s", backup_name)
 

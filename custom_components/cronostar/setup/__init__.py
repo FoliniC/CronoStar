@@ -31,15 +31,22 @@ from .validators import validate_environment
 
 _LOGGER = logging.getLogger(__name__)
 
+_LOGGER.debug(">>> MODULE cronostar.setup LOADED <<<")
+
 
 async def async_setup_integration(hass: HomeAssistant, config: dict) -> bool:
     """Global component setup."""
+    _LOGGER.debug(">>> async_setup_integration START <<<")
     _LOGGER.info("🌟 CronoStar: Starting component setup...")
 
-    if not await validate_environment(hass):
+    env_valid = await validate_environment(hass)
+    _LOGGER.debug(">>> validate_environment returned: %s <<<", env_valid)
+    if not env_valid:
         return False
 
-    if not await _setup_static_resources(hass):
+    static_ok = await _setup_static_resources(hass)
+    _LOGGER.debug(">>> _setup_static_resources returned: %s <<<", static_ok)
+    if not static_ok:
         return False
 
     cronostar_dir = hass.config.path("cronostar")
@@ -90,7 +97,8 @@ async def _setup_static_resources(hass: HomeAssistant) -> bool:
         if "frontend" in hass.config.components:
             url_params = f"v={version}&b={boot_id}"
             add_extra_js_url(hass, f"/cronostar_card/cronostar-card.js?{url_params}")
-            add_extra_js_url(hass, f"/cronostar_card/card-picker-metadata.js?{url_params}")
+            if await hass.async_add_executor_job((www_path / "card-picker-metadata.js").exists):
+                add_extra_js_url(hass, f"/cronostar_card/card-picker-metadata.js?{url_params}")
         return True
     except Exception as e:
         _LOGGER.error("Failed static resources: %s", e)

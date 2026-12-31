@@ -13,6 +13,9 @@ from typing import Any
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er_helper
+from homeassistant.util import dt as dt_util
+
+RESERVED_PROFILE_NAMES = {"", "unavailable", "unknown", "none", "null", "undefined"}
 
 from ..const import (
     CONF_ALLOW_MAX_VALUE,
@@ -56,6 +59,14 @@ class ProfileService:
             return entry.runtime_data
         return self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
 
+    @staticmethod
+    def _validate_profile_name(profile_name: str | None) -> str:
+        """Ensure profile_name is non-empty and not a reserved HA state keyword."""
+        clean = (profile_name or "").strip()
+        if clean.lower() in RESERVED_PROFILE_NAMES:
+            raise HomeAssistantError(f"Invalid or reserved profile_name: {profile_name!r}")
+        return clean
+
     async def add_profile(self, call: ServiceCall) -> None:
         """
         Add a new profile
@@ -71,8 +82,7 @@ class ProfileService:
             preset_type = call.data.get("preset_type", "thermostat")
             global_prefix = call.data.get("global_prefix", "")
 
-            if not profile_name:
-                raise HomeAssistantError("profile_name is required")
+            profile_name = self._validate_profile_name(profile_name)
 
             canonical_preset = normalize_preset_type(preset_type)
             effective_prefix = get_effective_prefix(global_prefix, {})
@@ -80,7 +90,7 @@ class ProfileService:
             # Create default empty schedule (boundaries only)
             schedule = [{"time": "00:00", "value": 0}, {"time": "23:59", "value": 0}]
 
-            profile_data = {"schedule": schedule, "updated_at": datetime.now().isoformat()}
+            profile_data = {"schedule": schedule, "updated_at": dt_util.now().isoformat()}
 
             # Save to storage (merges with existing container metadata)
             await self.storage.save_profile(
@@ -121,8 +131,7 @@ class ProfileService:
             global_prefix = call.data.get("global_prefix", "")
             meta = call.data.get("meta", {})
 
-            if not profile_name:
-                raise HomeAssistantError("profile_name is required")
+            profile_name = self._validate_profile_name(profile_name)
 
             # Normalize
             canonical_preset = normalize_preset_type(preset_type)
@@ -137,16 +146,16 @@ class ProfileService:
                 min_val = meta.get("min_value")
                 max_val = self._get_effective_max(metadata)
                 validated_schedule = self._validate_schedule(schedule, min_val, max_val)
-                profile_data = {"schedule": validated_schedule, "updated_at": datetime.now().isoformat()}
+                profile_data = {"schedule": validated_schedule, "updated_at": dt_util.now().isoformat()}
             else:
                 # Metadata update only: fetch existing profile data to preserve schedule
                 existing = await self.get_profile_data(profile_name, canonical_preset, effective_prefix)
                 if "error" in existing:
                     _LOGGER.info("Metadata update for new/missing profile '%s', using empty schedule", profile_name)
-                    profile_data = {"schedule": [], "updated_at": datetime.now().isoformat()}
+                    profile_data = {"schedule": [], "updated_at": dt_util.now().isoformat()}
                 else:
                     _LOGGER.debug("Metadata update for existing profile '%s', preserving schedule", profile_name)
-                    profile_data = {"schedule": existing.get("schedule", []), "updated_at": datetime.now().isoformat()}
+                    profile_data = {"schedule": existing.get("schedule", []), "updated_at": dt_util.now().isoformat()}
 
             _LOGGER.info(
                 "Saving profile: name=%s, preset=%s, prefix=%s, points=%d",
@@ -1020,7 +1029,6 @@ class ProfileService:
             "target_entity",
             "target_entities",
             "language",
-            "logging_enabled",
             "enabled_entity",
             "profiles_select_entity",
             "entities",
@@ -1032,7 +1040,7 @@ class ProfileService:
         # Explicitly set/override core metadata fields
         metadata["preset_type"] = preset_type
         metadata["global_prefix"] = global_prefix
-        metadata["updated_at"] = datetime.now().isoformat()
+        metadata["updated_at"] = dt_util.now().isoformat()
 
         return metadata
 

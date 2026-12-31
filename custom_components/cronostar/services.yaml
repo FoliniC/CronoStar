@@ -21,10 +21,10 @@ save_profile:
         select:
           options:
             - "thermostat"
-            - "fan"
-            - "switch"
-            - "cover"
-            - "custom"
+            - "ev_charging"
+            - "generic_kwh"
+            - "generic_temperature"
+            - "generic_switch"
     schedule:
       name: Schedule
       description: Schedule data (array of time/value pairs)
@@ -61,10 +61,10 @@ load_profile:
         select:
           options:
             - "thermostat"
-            - "fan"
-            - "switch"
-            - "cover"
-            - "custom"
+            - "ev_charging"
+            - "generic_kwh"
+            - "generic_temperature"
+            - "generic_switch"
     global_prefix:
       name: Global Prefix
       required: false
@@ -88,10 +88,10 @@ add_profile:
         select:
           options:
             - "thermostat"
-            - "fan"
-            - "switch"
-            - "cover"
-            - "custom"
+            - "ev_charging"
+            - "generic_kwh"
+            - "generic_temperature"
+            - "generic_switch"
     global_prefix:
       name: Global Prefix
       required: false
@@ -115,10 +115,10 @@ delete_profile:
         select:
           options:
             - "thermostat"
-            - "fan"
-            - "switch"
-            - "cover"
-            - "custom"
+            - "ev_charging"
+            - "generic_kwh"
+            - "generic_temperature"
+            - "generic_switch"
     global_prefix:
       name: Global Prefix
       required: false
@@ -141,7 +141,13 @@ delete_controller:
       required: false
       default: "thermostat"
       selector:
-        text:
+        select:
+          options:
+            - "thermostat"
+            - "ev_charging"
+            - "generic_kwh"
+            - "generic_temperature"
+            - "generic_switch"
 
 list_all_profiles:
   name: List All Profiles
@@ -172,12 +178,24 @@ apply_now:
       selector:
         entity:
           multiple: true
+    profile_name:
+      name: Profile Name
+      description: Profile to apply (defaults to the active profile if global_prefix is set).
+      required: false
+      selector:
+        text:
     preset_type:
       name: Preset type
       description: Preset type.
       required: false
       selector:
-        text:
+        select:
+          options:
+            - "thermostat"
+            - "ev_charging"
+            - "generic_kwh"
+            - "generic_temperature"
+            - "generic_switch"
     global_prefix:
       name: Global Prefix
       required: false

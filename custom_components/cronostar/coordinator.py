@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_ALLOW_MAX_VALUE,
@@ -82,6 +83,8 @@ class CronoStarCoordinator(DataUpdateCoordinator):
         self.is_enabled = True
         self.current_value = 0.0
         self.available_profiles = ["Default"]
+        self.interpolation_mode = str(entry.data.get("interpolation_mode", "linear")).lower()
+        self._last_applied_values: dict[str, float] = {}
 
         # Storage manager (use global instance)
         if DOMAIN in hass.data and "storage_manager" in hass.data[DOMAIN]:
@@ -150,8 +153,14 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 container = await self.storage_manager.load_profile_cached(files[0])
 
                 if container and "profiles" in container:
+                    meta = container.get("meta", {})
+                    if meta.get("interpolation_mode"):
+                        self.interpolation_mode = str(meta["interpolation_mode"]).lower()
+                    for cfg_key in (CONF_MIN_VALUE, CONF_MAX_VALUE, CONF_STEP_VALUE):
+                        if self.card_config.get(cfg_key) is None and meta.get(cfg_key) is not None:
+                            self.card_config[cfg_key] = meta.get(cfg_key)
                     # ✅ SYNC target_entity if missing in entry or coordinator but present in profile meta
-                    profile_target = container.get("meta", {}).get("target_entity")
+                    profile_target = meta.get("target_entity")
                     if profile_target and (not self.target_entity or self.target_entity == ""):
                         _LOGGER.info("🎯 [COORDINATOR] [%s] Recovered missing target_entity from profile: %s", self.name, profile_target)
                         self.target_entity = profile_target
@@ -211,6 +220,13 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 container = await self.storage_manager.load_profile_cached(files[0], force_reload=True)
 
                 if container and "profiles" in container:
+                    meta = container.get("meta", {})
+                    if meta.get("interpolation_mode"):
+                        self.interpolation_mode = str(meta["interpolation_mode"]).lower()
+                    for cfg_key in (CONF_MIN_VALUE, CONF_MAX_VALUE, CONF_STEP_VALUE):
+                        if meta.get(cfg_key) is not None:
+                            self.card_config[cfg_key] = meta.get(cfg_key)
+                    self._last_applied_values.clear()
                     self.available_profiles = list(container["profiles"].keys())
 
                     # Ensure selected profile still exists
@@ -243,6 +259,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
             return
 
         self.selected_profile = profile_name
+        self._last_applied_values.clear()
 
         # Persist selection to metadata
         success = await self.storage_manager.update_active_profile(self.preset_type, self.prefix, self.selected_profile)
@@ -257,6 +274,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
             _LOGGER.info("Setting enabled=%s for '%s'", enabled, self.name)
 
         self.is_enabled = enabled
+        self._last_applied_values.clear()
 
         # Persist enabled state to metadata
         await self.storage_manager.update_enabled_state(self.preset_type, self.prefix, self.is_enabled)
@@ -334,79 +352,149 @@ class CronoStarCoordinator(DataUpdateCoordinator):
             targets.insert(0, self.target_entity)
         return targets
 
+    def _effective_target_value(self, entity_id: str, domain: str, value: float) -> float:
+        """Normalize scheduled value to the domain-specific effective target value."""
+        if domain in ("switch", "light", "fan"):
+            return 1.0 if value > 0 else 0.0
+        if domain == "input_number":
+            return float(clamp_to_entity_bounds(self.hass, entity_id, value))
+        if domain == "cover":
+            return float(int(value))
+        return float(value)
+
+    def _target_already_matches(self, entity_id: str, domain: str, effective_val: float) -> bool:
+        """Check whether the target entity is already at the desired scheduled value."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return False
+        try:
+            if domain == "climate":
+                cur_temp = state.attributes.get("temperature")
+                return cur_temp is not None and abs(float(cur_temp) - effective_val) < 0.01
+            if domain in ("switch", "light", "fan"):
+                desired = "on" if effective_val > 0 else "off"
+                return state.state == desired
+            if domain == "input_number":
+                return abs(float(state.state) - effective_val) < 1e-3
+            if domain == "cover":
+                cur_pos = state.attributes.get("current_position")
+                return cur_pos is not None and int(cur_pos) == int(effective_val)
+        except (TypeError, ValueError):
+            return False
+        return False
+
     async def _update_target_entity(self, value: float, next_change: tuple[str, int] | None = None, entity_id: str | None = None):
-        """Update a target entity (default: the primary one) with the scheduled value."""
+        """Update a target entity (default: the primary one) only when the scheduled value transitions."""
         entity_id = entity_id or self.target_entity
         domain = entity_id.split(".")[0]
+        effective_val = self._effective_target_value(entity_id, domain, value)
+        already_matches = self._target_already_matches(entity_id, domain, effective_val)
+        last_val = self._last_applied_values.get(entity_id)
+
+        if last_val is not None and abs(last_val - effective_val) < 1e-4:
+            if not already_matches and self.logging_enabled:
+                _LOGGER.debug(
+                    "[COORDINATOR] Manual override detected on %s (scheduled=%s); keeping manual state until next schedule change",
+                    entity_id,
+                    effective_val,
+                )
+            return
+
+        if last_val is None and already_matches:
+            self._last_applied_values[entity_id] = effective_val
+            if self.logging_enabled:
+                _LOGGER.debug("[COORDINATOR] Target %s already matches scheduled value %s; skipping redundant call", entity_id, effective_val)
+            return
+
         success = False
         service_called = "none"
 
         try:
             if domain == "climate":
                 service_called = "climate.set_temperature"
-                await self.hass.services.async_call("climate", "set_temperature", {"entity_id": entity_id, "temperature": value}, blocking=False)
+                await self.hass.services.async_call("climate", "set_temperature", {"entity_id": entity_id, "temperature": effective_val}, blocking=False)
                 success = True
             elif domain in ["switch", "light", "fan"]:
-                service = "turn_on" if value > 0 else "turn_off"
+                service = "turn_on" if effective_val > 0 else "turn_off"
                 service_called = f"{domain}.{service}"
                 await self.hass.services.async_call(domain, service, {"entity_id": entity_id}, blocking=False)
                 success = True
             elif domain == "input_number":
                 service_called = "input_number.set_value"
-                apply_val = clamp_to_entity_bounds(self.hass, entity_id, value)
-                await self.hass.services.async_call("input_number", "set_value", {"entity_id": entity_id, "value": apply_val}, blocking=False)
+                await self.hass.services.async_call("input_number", "set_value", {"entity_id": entity_id, "value": effective_val}, blocking=False)
                 success = True
             elif domain == "cover":
                 service_called = "cover.set_cover_position"
-                await self.hass.services.async_call("cover", "set_cover_position", {"entity_id": entity_id, "position": int(value)}, blocking=False)
+                await self.hass.services.async_call("cover", "set_cover_position", {"entity_id": entity_id, "position": int(effective_val)}, blocking=False)
                 success = True
             else:
                 if self.logging_enabled:
-                    _LOGGER.warning("Unsupported domain '%s' for target entity '%s'", domain, entity_id)
+                    _LOGGER.warning("Unsupported domain %s for target entity %s", domain, entity_id)
 
             if success:
-                status = "ON" if (domain in ["switch", "light", "fan"] and value > 0) else "OFF" if (domain in ["switch", "light", "fan"]) else str(value)
-
-                # Always log the application if it was successful, using INFO level
-                _LOGGER.info(
-                    "🔷 [COORDINATOR] Applied '%s' to '%s' (Profile: %s, Status: %s, Service: %s)",
-                    value,
+                self._last_applied_values[entity_id] = effective_val
+                status = "ON" if (domain in ["switch", "light", "fan"] and effective_val > 0) else "OFF" if (domain in ["switch", "light", "fan"]) else str(effective_val)
+                log_fn = _LOGGER.info if self.logging_enabled else _LOGGER.debug
+                log_fn(
+                    "🔷 [COORDINATOR] Applied %s to %s (Profile: %s, Status: %s, Service: %s)",
+                    effective_val,
                     entity_id,
                     self.selected_profile,
                     status,
                     service_called,
                 )
 
-                # Highlighted log line with profile and next scheduled change
                 if next_change:
                     next_time_str, minutes_until = next_change
-                    _LOGGER.info(
-                        "🔶⏱️ Next scheduled change for profile '%s' on %s at %s (in %d min)", self.selected_profile, entity_id, next_time_str, minutes_until
+                    log_fn(
+                        "🔶⏱️ Next scheduled change for profile %s on %s at %s (in %d min)",
+                        self.selected_profile,
+                        entity_id,
+                        next_time_str,
+                        minutes_until,
                     )
                 else:
-                    _LOGGER.info("🔶⏱️ No further changes scheduled for profile '%s' on %s", self.selected_profile, entity_id)
+                    log_fn("🔶⏱️ No further changes scheduled for profile %s on %s", self.selected_profile, entity_id)
 
                 log_operation(
                     "Apply scheduled value",
                     True,
                     name=self.name,
                     entity=entity_id,
-                    value=value,
+                    value=effective_val,
                     service=service_called,
                     profile=self.selected_profile,
                 )
 
         except Exception as e:  # noqa: BLE001
-            _LOGGER.error("Failed to update target entity '%s': %s", entity_id, e)
+            _LOGGER.error("Failed to update target entity %s: %s", entity_id, e)
             if self.logging_enabled:
                 log_operation("Apply scheduled value", False, name=self.name, entity=entity_id, error=str(e))
 
+    def _quantize_to_step(self, value: float) -> float:
+        """Quantize value to configured step_value (relative to min_value) for continuous presets."""
+        if str(self.preset_type).lower() == "generic_switch":
+            return 1.0 if value > 0 else 0.0
+        try:
+            step_raw = self.card_config.get(CONF_STEP_VALUE)
+            step = float(step_raw) if step_raw is not None else 0.0
+        except (TypeError, ValueError):
+            step = 0.0
+        if step > 0:
+            try:
+                min_raw = self.card_config.get(CONF_MIN_VALUE)
+                base = float(min_raw) if min_raw is not None else 0.0
+            except (TypeError, ValueError):
+                base = 0.0
+            value = base + round((value - base) / step) * step
+        return round(value, 2)
+
     def _interpolate_schedule(self, schedule: list) -> float | None:
-        """Interpolate schedule value for current time."""
+        """Interpolate schedule value for current Home Assistant local time."""
         if not schedule:
             return None
 
-        now = datetime.now()
+        now = dt_util.now()
         current_minutes = now.hour * 60 + now.minute
 
         # Parse schedule into (minutes, value) tuples
@@ -424,7 +512,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 points.append((total_minutes, float(value)))
             except (ValueError, AttributeError) as e:
                 if self.logging_enabled:
-                    _LOGGER.warning("Invalid schedule point in '%s': %s - %s", self.name, item, e)
+                    _LOGGER.warning("Invalid schedule point in %s: %s - %s", self.name, item, e)
                 continue
 
         if not points:
@@ -452,11 +540,11 @@ class CronoStarCoordinator(DataUpdateCoordinator):
 
         # Exact match
         if prev_point[0] == current_minutes:
-            return prev_point[1]
+            return self._quantize_to_step(prev_point[1])
 
-        # For generic_switch presets, use stepped value (no interpolation)
-        if str(self.preset_type).lower() == "generic_switch":
-            return prev_point[1]
+        # Stepped mode (always for generic_switch, or when interpolation_mode is step/stepped)
+        if str(self.preset_type).lower() == "generic_switch" or self.interpolation_mode in ("step", "stepped"):
+            return self._quantize_to_step(prev_point[1])
 
         # Linear interpolation for continuous presets
         t1, v1 = prev_point
@@ -469,13 +557,13 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 current_minutes += 1440
 
         if t2 == t1:
-            return v1
+            return self._quantize_to_step(v1)
 
-        # Interpolate
+        # Interpolate and quantize to step_value
         ratio = (current_minutes - t1) / (t2 - t1)
         interpolated_value = v1 + (v2 - v1) * ratio
 
-        return round(interpolated_value, 2)
+        return self._quantize_to_step(interpolated_value)
 
     def _minutes_to_time(self, total_minutes: int) -> str:
         """Convert minutes since midnight to HH:MM string."""
@@ -490,7 +578,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
         A change is defined as the next schedule point whose value differs from the current interpolated value.
         """
         try:
-            now = datetime.now()
+            now = dt_util.now()
             current_minutes = now.hour * 60 + now.minute
 
             # Parse and sort points
@@ -503,7 +591,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
                 try:
                     hours, minutes = map(int, time_str.split(":"))
                     total = hours * 60 + minutes
-                    points.append((total, float(value)))
+                    points.append((total, self._quantize_to_step(float(value))))
                 except Exception:  # noqa: BLE001
                     continue
 

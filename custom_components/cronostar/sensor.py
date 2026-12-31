@@ -3,6 +3,7 @@
 import logging
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.helpers import entity_registry as er_helper
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
@@ -43,9 +44,11 @@ class CronoStarCurrentSensor(CoordinatorEntity, SensorEntity):
         self._attr_has_entity_name = True
         self._attr_name = None  # Handled by translation key
 
-        # Explicit entity_id to ensure consistency
-        self.entity_id = f"sensor.{coordinator.prefix}current"
-        _LOGGER.info("[SENSOR] Entity initialized: %s (unique_id: %s)", self.entity_id, self._attr_unique_id)
+        # Suggest default entity_id only if not already registered (preserves user renames in Entity Registry)
+        existing_id = er_helper.async_get(coordinator.hass).async_get_entity_id("sensor", DOMAIN, self._attr_unique_id)
+        if not existing_id:
+            self.entity_id = f"sensor.{coordinator.prefix}current"
+        _LOGGER.info("[SENSOR] Entity initialized: %s (unique_id: %s)", existing_id or self.entity_id, self._attr_unique_id)
 
         # Determine device class, unit, and translation key based on preset type
         preset = getattr(coordinator, "preset_type", None) or "thermostat"

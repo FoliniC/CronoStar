@@ -3,6 +3,7 @@ from datetime import datetime
 
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 
 from custom_components.cronostar.const import DOMAIN
 from custom_components.cronostar.exceptions import ProfileNotFoundError, ScheduleApplicationError
@@ -253,9 +254,13 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
             _LOGGER.warning("apply_now: missing target_entity")
             return
 
+        if not profile_name and global_prefix:
+            pref = global_prefix if global_prefix.endswith("_") else f"{global_prefix}_"
+            sel_state = hass.states.get(f"select.{pref}current_profile")
+            if sel_state and sel_state.state not in ("unknown", "unavailable"):
+                profile_name = sel_state.state
         if not profile_name:
-            _LOGGER.warning("apply_now: missing profile_name")
-            return
+            profile_name = "Default"
 
         try:
             # Load profile data
@@ -273,7 +278,7 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
 
             # Interpolate current value
 
-            now = datetime.now()
+            now = dt_util.now()
             current_minutes = now.hour * 60 + now.minute
 
             def _minutes_to_time(total: int) -> str:
@@ -312,6 +317,17 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
             if value is None:
                 _LOGGER.warning("apply_now: Could not interpolate value")
                 return
+
+            meta = profile_data.get("meta", {}) if isinstance(profile_data, dict) else {}
+            eff_preset = str(preset_type or meta.get("preset_type") or "").lower()
+            if eff_preset != "generic_switch":
+                try:
+                    step = float(meta.get("step_value") or 0)
+                    base = float(meta.get("min_value") or 0)
+                except (TypeError, ValueError):
+                    step, base = 0.0, 0.0
+                if step > 0:
+                    value = round(base + round((value - base) / step) * step, 2)
 
             current_time_str = _minutes_to_time(current_minutes)
 
@@ -427,6 +443,8 @@ async def async_unload_services(hass: HomeAssistant) -> None:
 
     await hass.services.async_remove(DOMAIN, "list_all_profiles")
 
-    await hass.services.async_remove(DOMAIN, "apply_now")
+    for svc in ("delete_controller", "save_settings", "load_settings", "apply_now"):
+        if hass.services.has_service(DOMAIN, svc):
+            await hass.services.async_remove(DOMAIN, svc)
 
     _LOGGER.info("✅ CronoStar services unregistered.")
