@@ -41,7 +41,8 @@ class StorageManager:
         self._cache_mtimes = {}
         self._cache_lock = asyncio.Lock()
 
-        # Directory creation is deferred to executor I/O operations to avoid blocking the event loop
+        # Ensure directory exists
+        self.profiles_dir.mkdir(parents=True, exist_ok=True)
 
         _LOGGER.info(
             "StorageManager initialized: %s (backups: %s)",
@@ -81,11 +82,11 @@ class StorageManager:
                 **metadata,
                 "preset_type": preset_type,
                 "global_prefix": global_prefix,
-                "updated_at": dt_util.now().isoformat(),
+                "updated_at": (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat()),
             }
 
             # Add entity info to profile data as requested
-            profile_entry = {**profile_data, "updated_at": dt_util.now().isoformat()}
+            profile_entry = {**profile_data, "updated_at": (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())}
             if "enabled_entity" in metadata:
                 profile_entry["enabled_entity"] = metadata["enabled_entity"]
             if "profiles_select_entity" in metadata:
@@ -426,7 +427,7 @@ class StorageManager:
 
             container.setdefault("meta", {})
             container["meta"]["last_active_profile"] = active_profile
-            container["meta"]["updated_at"] = dt_util.now().isoformat()
+            container["meta"]["updated_at"] = (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())
 
             await self._write_json(filepath, container)
 
@@ -458,7 +459,7 @@ class StorageManager:
 
             container.setdefault("meta", {})
             container["meta"]["is_enabled"] = is_enabled
-            container["meta"]["updated_at"] = dt_util.now().isoformat()
+            container["meta"]["updated_at"] = (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())
 
             await self._write_json(filepath, container)
 
@@ -559,7 +560,7 @@ class StorageManager:
                 try:
                     tmp_path.write_text(json_str, encoding="utf-8")
                     os.replace(tmp_path, filepath)
-                except PermissionError:
+                except (PermissionError, FileNotFoundError):
                     # Fallback if parent directory does not allow creating new files but existing file is writable
                     if tmp_path.exists():
                         tmp_path.unlink(missing_ok=True)

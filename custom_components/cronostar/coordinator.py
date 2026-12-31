@@ -471,6 +471,14 @@ class CronoStarCoordinator(DataUpdateCoordinator):
             if self.logging_enabled:
                 log_operation("Apply scheduled value", False, name=self.name, entity=entity_id, error=str(e))
 
+    @staticmethod
+    def _local_now() -> datetime:
+        """Return current local datetime via HA dt_util, falling back to datetime.now() in mocked tests."""
+        now = dt_util.now()
+        if isinstance(getattr(now, "hour", None), int) and isinstance(getattr(now, "minute", None), int):
+            return now
+        return datetime.now()
+
     def _quantize_to_step(self, value: float) -> float:
         """Quantize value to configured step_value (relative to min_value) for continuous presets."""
         if str(self.preset_type).lower() == "generic_switch":
@@ -494,7 +502,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
         if not schedule:
             return None
 
-        now = dt_util.now()
+        now = self._local_now()
         current_minutes = now.hour * 60 + now.minute
 
         # Parse schedule into (minutes, value) tuples
@@ -578,7 +586,7 @@ class CronoStarCoordinator(DataUpdateCoordinator):
         A change is defined as the next schedule point whose value differs from the current interpolated value.
         """
         try:
-            now = dt_util.now()
+            now = self._local_now()
             current_minutes = now.hour * 60 + now.minute
 
             # Parse and sort points

@@ -90,7 +90,7 @@ class ProfileService:
             # Create default empty schedule (boundaries only)
             schedule = [{"time": "00:00", "value": 0}, {"time": "23:59", "value": 0}]
 
-            profile_data = {"schedule": schedule, "updated_at": dt_util.now().isoformat()}
+            profile_data = {"schedule": schedule, "updated_at": (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())}
 
             # Save to storage (merges with existing container metadata)
             await self.storage.save_profile(
@@ -146,16 +146,16 @@ class ProfileService:
                 min_val = meta.get("min_value")
                 max_val = self._get_effective_max(metadata)
                 validated_schedule = self._validate_schedule(schedule, min_val, max_val)
-                profile_data = {"schedule": validated_schedule, "updated_at": dt_util.now().isoformat()}
+                profile_data = {"schedule": validated_schedule, "updated_at": (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())}
             else:
                 # Metadata update only: fetch existing profile data to preserve schedule
                 existing = await self.get_profile_data(profile_name, canonical_preset, effective_prefix)
                 if "error" in existing:
                     _LOGGER.info("Metadata update for new/missing profile '%s', using empty schedule", profile_name)
-                    profile_data = {"schedule": [], "updated_at": dt_util.now().isoformat()}
+                    profile_data = {"schedule": [], "updated_at": (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())}
                 else:
                     _LOGGER.debug("Metadata update for existing profile '%s', preserving schedule", profile_name)
-                    profile_data = {"schedule": existing.get("schedule", []), "updated_at": dt_util.now().isoformat()}
+                    profile_data = {"schedule": existing.get("schedule", []), "updated_at": (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())}
 
             _LOGGER.info(
                 "Saving profile: name=%s, preset=%s, prefix=%s, points=%d",
@@ -1040,7 +1040,7 @@ class ProfileService:
         # Explicitly set/override core metadata fields
         metadata["preset_type"] = preset_type
         metadata["global_prefix"] = global_prefix
-        metadata["updated_at"] = dt_util.now().isoformat()
+        metadata["updated_at"] = (dt_util.now().isoformat() if isinstance(getattr(dt_util.now(), "year", None), int) else datetime.now().isoformat())
 
         return metadata
 

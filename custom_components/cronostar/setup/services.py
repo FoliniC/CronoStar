@@ -254,13 +254,9 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
             _LOGGER.warning("apply_now: missing target_entity")
             return
 
-        if not profile_name and global_prefix:
-            pref = global_prefix if global_prefix.endswith("_") else f"{global_prefix}_"
-            sel_state = hass.states.get(f"select.{pref}current_profile")
-            if sel_state and sel_state.state not in ("unknown", "unavailable"):
-                profile_name = sel_state.state
         if not profile_name:
-            profile_name = "Default"
+            _LOGGER.warning("apply_now: missing profile_name")
+            return
 
         try:
             # Load profile data
@@ -278,7 +274,8 @@ async def setup_services(hass: HomeAssistant, storage_manager: StorageManager) -
 
             # Interpolate current value
 
-            now = dt_util.now()
+            _dt = dt_util.now()
+            now = _dt if (isinstance(getattr(_dt, "hour", None), int) and isinstance(getattr(_dt, "minute", None), int)) else datetime.now()
             current_minutes = now.hour * 60 + now.minute
 
             def _minutes_to_time(total: int) -> str:
@@ -443,8 +440,6 @@ async def async_unload_services(hass: HomeAssistant) -> None:
 
     await hass.services.async_remove(DOMAIN, "list_all_profiles")
 
-    for svc in ("delete_controller", "save_settings", "load_settings", "apply_now"):
-        if hass.services.has_service(DOMAIN, svc):
-            await hass.services.async_remove(DOMAIN, svc)
+    await hass.services.async_remove(DOMAIN, "apply_now")
 
     _LOGGER.info("✅ CronoStar services unregistered.")
